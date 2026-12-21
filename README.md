@@ -17,7 +17,7 @@ A free **30-language Hangul and Korean culture learning web app** for foreigners
 
 ### What is this?
 
-`한글 배우기 · 자모·조합·따라읽기·사전` is a single-page web app (`index.html`) backed by a small Flask JSON API (`app.py`). It teaches Hangul from the very first consonant to 10,000 vocabulary words, and connects the learner to an encyclopedia of Korean culture (K-Food, K-Pop, K-Beauty, K-Places, visitor experiences and “World-Class Korea”).
+`한글 배우기 · 자모·조합·따라읽기·사전` is a single-page web app (`index.html`) backed by a small Flask JSON API (`app.py`). It teaches Hangul from the very first consonant to 10,000 vocabulary words, and connects the learner to an encyclopedia of Korean culture (K-Food, K-Pop, K-Beauty, K-Places, visitor experiences and “Korea on the World Stage”).
 
 The interface switches between **30 languages** (English is the built-in English baseline for every tab, button, placeholder and banner; other languages are translated at runtime). Korean children, foreign learners and Korean-heritage families can all use the same app.
 
@@ -44,11 +44,13 @@ The interface switches between **30 languages** (English is the built-in English
 | **K-Food** | **118** | Photo-style guide built from 4 AI-generated collage sprite sheets (`kfood_pack_1–4.jpg`): Korean full-course meals, Myeongdong street food, regional specialties, Korean/English descriptions and romanization. |
 | **K-Pop** | **33** + **20 videos** | Curated song cards with **Apple Music 30-second previews** and “Listen on Apple Music” links; **20 static YouTube MV links**, **8 group filter chips** and a **live instant search bar** (filters picks and videos as you type). **128 verified artists** for one-tap discography search (Top 12 visible + collapsible drawer; 국악·퓨전 lists only 송소희 · 이날치); full discography up to 200 tracks through `GET /api/kpop_search` (iTunes Search API). |
 | **K-Beauty** | **36** + **16 brands / 64 products** | Skincare, cleansing, makeup, hair/body terms; 16 Olive Young brand pages with 64 signature products and official Olive Young search links. |
-| **K-Places** | **63** | Royal palaces at night (9), **FREE light shows & hot spots** (9 — Starfield Library COEX, DDP Seoul Light, Cheonggyecheon lantern festival, Gwangjang Market, Ikseon-dong, National Museum of Korea and more), **folk, theme & classics** (9 — Korean Folk Village, Everland, Lotte World, Cheomseongdae, Haeinsa, Mungyeong Saejae, Dae Jang Geum Park, Cheonjiyeon Waterfall, Dongpirang Mural Village), Andong · UNESCO heritage (9), Seoul (9), Busan · Gyeongju (6), nationwide coast & nature (12). Also 8 viral 4K/8K videos and official tourism channels. |
-| **Korea Experiences** | **5** | Same-day medical care, express glasses, skin/aesthetic care, hair salon service, makeup & personal color — each with tips and useful Korean phrases. |
-| **World-Class Korea** | **15 fields · 50 videos** | Where Korea ranks #1 in the world, grouped into 3 parts (great history / sports champions / global K-culture: martial arts · dance · esports), with English captions on every video link. |
+| **K-Places** | **63** + **7 panoramas** | Royal palaces at night (9), **FREE light shows & hot spots** (9 — Starfield Library COEX, DDP Seoul Light, Cheonggyecheon lantern festival, Gwangjang Market, Ikseon-dong, National Museum of Korea and more), **folk, theme & classics** (9 — Korean Folk Village, Everland, Lotte World, Cheomseongdae, Haeinsa, Mungyeong Saejae, Dae Jang Geum Park, Cheonjiyeon Waterfall, Dongpirang Mural Village), Andong · UNESCO heritage (9), Seoul (9), Busan · Gyeongju (6), nationwide coast & nature (12). Also 8 viral 4K/8K videos and official tourism channels. A **7-card 4-season & Seoul night panorama showcase** (`kplace_sky_panoramas.jpg`) adds Lotte World Tower Seoul Sky (123F) night view, Namsan Seoul Tower night view, Korean winter snowfields, Hangang river-cruise drone night view, Yeouido Spring Flower Festival cherry blossoms (2026: Apr 3–7), Hangang Drone Light Show (2026: Apr 10–Jun 5 · Sep 12–Oct 31) and the Hangang lawn picnic (ramyeon & chicken delivery). |
+| **Korea Experiences** | **6** | Same-day medical care, express glasses, skin/aesthetic care, hair salon service, makeup & personal color, and **Hangang ramyeon & park delivery-zone picnic** — each with tips and useful Korean phrases. |
+| **Korea on the World Stage** | **15 fields · 50 videos** | `✨ 세계 속 한국 (15)` / `Korea on the World Stage (15)` (renamed from “World-Class Korea”): where Korea shines on the world stage, grouped into 3 parts (great history / sports champions / global K-culture: martial arts · dance · esports), with English captions on every video link. |
 
-The golden banner at the top quotes Baekbeom Kim Koo's “The power of high culture” and Ahn Jung-geun's peace, in Korean and English (translated for other languages at runtime).
+Every photo in the app — the 7 panoramas, K-Places 63, K-Food 118, K-Beauty 36 and community posts — opens in a **tap-to-zoom lightbox** (`#photoZoomOverlay`: 1×–4× zoom, pinch / double-tap zoom and drag to pan).
+
+An opening quote strip (`#ejaeOpening`) sits above the golden banner: **“거절(실패)은 이정표다. 빛나기에 늦은 때는 없다.” / “Rejection is redirection. Never give up — it's never too late to shine like you were born to be.” — 이재 (EJAE · ‘Golden’ 가수)**. Below it, the golden banner quotes Baekbeom Kim Koo's “The power of high culture” and Ahn Jung-geun's peace — all in Korean and English (translated for other languages at runtime).
 
 Every screen ends with a bilingual legal/attribution footer (`#appLegalFooter`): an unofficial free educational (non-commercial) notice, **제작: 종빈 (Built by Jongbin)**, vocabulary sources (NIKL KOGL Type 1 · Tano CC BY-SA 4.0 · NIKL Learner DB CC BY-SA 2.0 KR — adapted word data shared under CC BY-SA), and a no-affiliation notice for brands, artists and titles.
 
@@ -139,16 +141,18 @@ Hosting the full Flask app (for example on a small server or PaaS) gives every f
 ├── serve.py                 # Local dev wrapper (safe static serving; app.py untouched)
 ├── kfood_pack_1–4.jpg       # K-Food 118 (AI-generated collage sprite sheets, 6×6 ×3 + 3×3 ×1)
 ├── kbeauty_all.jpg          # K-Beauty 36 (6×6 sprite)
-├── kplace_all.jpg           # K-Places: Seoul / Busan / Gyeongju (6×3 sprite)
+├── kplace_seoul_night_all.jpg # K-Places: Seoul · night palaces · Busan/Gyeongju · FREE light shows · coast (merged 6×6 sprite, 1800×1800)
 ├── kplace_heritage_nature.jpg # K-Places: Andong UNESCO heritage + coast & nature (6×3 sprite)
-├── kplace_night_hot.jpg     # K-Places: royal palaces at night + FREE light shows & hot spots (6×3 sprite)
 ├── kplace_folk_theme.jpg    # K-Places: folk, theme & classics (3×3 sprite)
+├── kplace_sky_panoramas.jpg # K-Places: 7 wide 16:9 panoramas stacked vertically (960×3780)
 ├── README.md                # this file
 ├── ATTRIBUTION_AND_LICENSE.md
 ├── DATA_GO_KR_DRAFT.md
 ├── LICENSE                  # MIT (original code; third-party data: see ATTRIBUTION_AND_LICENSE.md)
 └── .gitignore               # excludes config.json, data/, audio/, .mini-apps/, etc.
 ```
+
+There are **9 JPG sprites** in total: `kfood_pack_1–4.jpg`, `kbeauty_all.jpg`, `kplace_seoul_night_all.jpg` (merged from the former `kplace_all.jpg` + `kplace_night_hot.jpg`, 0 photos lost), `kplace_heritage_nature.jpg`, `kplace_folk_theme.jpg` and `kplace_sky_panoramas.jpg`.
 
 `audio/` (71 pre-rendered MP3 clips) is intentionally not included — see “Note on audio files (`audio/`)” above. Runtime files (not shipped, created automatically): `$DATA_DIR/config.json`, `$DATA_DIR/culture_posts.db`, `$DATA_DIR/num_labels_<lang>.json`.
 
@@ -168,7 +172,7 @@ Hosting the full Flask app (for example on a small server or PaaS) gives every f
 
 ### 소개
 
-`한글 배우기 · 자모·조합·따라읽기·사전`은 단일 페이지 웹 앱(`index.html`)과 작은 Flask JSON API(`app.py`)로 이루어진 무료 학습 앱입니다. 첫 자음부터 10,000개 낱말까지 한글을 익히고, 이어서 K-푸드·K-팝·K-뷰티·K-명소·한국 체험·세계 1위 한국까지 담은 한국 문화 백과로 이어집니다.
+`한글 배우기 · 자모·조합·따라읽기·사전`은 단일 페이지 웹 앱(`index.html`)과 작은 Flask JSON API(`app.py`)로 이루어진 무료 학습 앱입니다. 첫 자음부터 10,000개 낱말까지 한글을 익히고, 이어서 K-푸드·K-팝·K-뷰티·K-명소·한국 체험·세계 속 한국까지 담은 한국 문화 백과로 이어집니다.
 
 외국인, 다문화 가정, 문맹인, 어린이가 **3~4세 아이가 처음 한글을 배우듯** 쉽고 편하게, 소리와 함께 배울 수 있도록 만들었습니다. 화면은 **30개국 언어**로 전환할 수 있으며(모든 탭·버튼·안내문·배너에 영어 기준 문안이 들어 있고, 한국어·영어 외 언어는 실행 중 자동 번역), 백범 김구 선생의 “높은 문화의 힘”(《백범일지》)과 안중근 의사의 평화 정신(《동양평화론》)을 황금색 배너에 담았습니다.
 
@@ -199,9 +203,13 @@ Hosting the full Flask app (for example on a small server or PaaS) gives every f
 | **K-푸드** | **118** | AI 삽화 콜라주 4장(`kfood_pack_1~4.jpg`)으로 만든 도감. 한정식, 명동 길거리 음식, 지역 별미 등 한국어·영어 설명과 로마자 표기. |
 | **K-팝** | **33** + **영상 20** | **Apple Music 30초 미리듣기**와 “Apple Music에서 듣기” 링크가 달린 대표곡 카드, **정적 YouTube 공식 영상 20편**, **그룹 필터 칩 8개**, **실시간 즉시 검색창**(입력하는 대로 추천곡·영상이 함께 걸러짐). **검증된 아티스트 128명** 원터치 디스코그래피 검색(상위 12개 항상 표시 + 전체 펼치기 서랍, 국악·퓨전은 송소희·이날치만); 가수 검색은 `GET /api/kpop_search`(iTunes Search API)로 발매곡을 최대 200곡까지 불러옵니다. |
 | **K-뷰티** | **36** + **브랜드 16곳·64종** | 스킨케어·클렌징·메이크업·헤어/바디 용어 36종, 올리브영 브랜드관 16곳과 대표 제품 64종, 공식 올리브영 검색 링크. |
-| **K-명소** | **63** | 고궁 야간 개장(9), **무료 불빛쇼·핫플**(9 — 코엑스 별마당 도서관, DDP 서울라이트, 청계천 서울빛초롱, 광장시장, 익선동, 국립중앙박물관 등), **민속·테마·명소**(9 — 용인 한국민속촌, 에버랜드, 롯데월드, 첨성대, 해인사, 문경새재, 대장금파크, 천지연폭포, 동피랑 벽화마을), 안동·유네스코 유산(9), 서울(9), 부산·경주(6), 전국 바다·자연(12) — 고궁 야간 투어, 무료 불빛쇼, 안동 유네스코 유산, 해동용궁사와 바다 명소 포함. 인기 4K·8K 영상 8편과 공식 관광 채널 안내도 포함. |
-| **한국 체험** | **5** | 당일 병원·의료, 초고속 안경, 피부·성형, 미용실 서비스, 화장·퍼스널 컬러 — 팁과 바로 쓰는 한국어 표현. |
-| **세계 1위 한국** | **15대 분야 · 영상 50편** | 한국이 세계 1등인 15개 분야, 역사·스포츠·K-무예/댄스/e스포츠 3부작으로 묶은 영상 50편(모든 링크에 영어 한 줄 설명). |
+| **K-명소** | **63** + **파노라마 7** | 고궁 야간 개장(9), **무료 불빛쇼·핫플**(9 — 코엑스 별마당 도서관, DDP 서울라이트, 청계천 서울빛초롱, 광장시장, 익선동, 국립중앙박물관 등), **민속·테마·명소**(9 — 용인 한국민속촌, 에버랜드, 롯데월드, 첨성대, 해인사, 문경새재, 대장금파크, 천지연폭포, 동피랑 벽화마을), 안동·유네스코 유산(9), 서울(9), 부산·경주(6), 전국 바다·자연(12) — 고궁 야간 투어, 무료 불빛쇼, 안동 유네스코 유산, 해동용궁사와 바다 명소 포함. 인기 4K·8K 영상 8편과 공식 관광 채널 안내도 포함. 여기에 **한국 사계절·서울 대표 파노라마 7장**(`kplace_sky_panoramas.jpg`)을 더했습니다: 롯데월드타워 서울스카이(123층) 야간, 남산서울타워 야간, 한국의 겨울 설원, 한강 유람선 드론 야경, 여의도 봄꽃축제 벚꽃(2026 4/3~4/7), 한강 드론 라이트 쇼(2026 4/10~6/5 · 9/12~10/31), 한강 잔디밭 라면·치킨 배달 피크닉. |
+| **한국 체험** | **6** | 당일 병원·의료, 초고속 안경, 피부·성형, 미용실 서비스, 화장·퍼스널 컬러, **한강 라면·잔디밭 배달 피크닉** — 팁과 바로 쓰는 한국어 표현. |
+| **세계 속 한국** | **15대 분야 · 영상 50편** | `✨ 세계 속 한국 (15)` / `Korea on the World Stage (15)`(‘세계 1위 한국’에서 이름을 바꿈): 세계 무대에서 빛나는 한국의 15개 분야, 역사·스포츠·K-무예/댄스/e스포츠 3부작으로 묶은 영상 50편(모든 링크에 영어 한 줄 설명). |
+
+앱의 모든 사진(파노라마 7장, K-명소 63, K-푸드 118, K-뷰티 36, 커뮤니티 글 사진)은 눌러서 크게 보는 **사진 확대 라이트박스**(`#photoZoomOverlay`: 1×~4× 확대, 핀치·두 번 탭 확대, 끌어서 이동)로 열립니다.
+
+맨 위에는 **이재 (EJAE · ‘Golden’ 가수)**의 오프닝 문구 띠(`#ejaeOpening`)가 있습니다: **“거절(실패)은 이정표다. 빛나기에 늦은 때는 없다.” / “Rejection is redirection. Never give up — it's never too late to shine like you were born to be.” — 이재 (EJAE · ‘Golden’ 가수)**. 그 아래 황금색 배너에 백범 김구 선생의 “높은 문화의 힘”과 안중근 의사의 평화 정신을 한·영 병기로 담았습니다(다른 언어는 실행 중 번역).
 
 ### 로컬 실행 방법
 
@@ -290,16 +298,18 @@ python serve.py
 ├── serve.py                 # 로컬 실행용 래퍼 (안전한 정적 제공, app.py는 그대로)
 ├── kfood_pack_1–4.jpg       # K-푸드 118 (AI 삽화 콜라주 스프라이트 6×6 ×3 + 3×3 ×1)
 ├── kbeauty_all.jpg          # K-뷰티 36 (6×6 스프라이트)
-├── kplace_all.jpg           # K-명소: 서울·부산·경주 (6×3 스프라이트)
+├── kplace_seoul_night_all.jpg # K-명소: 서울·고궁 야간·부산/경주·무료 불빛쇼·전국 바다 (합친 6×6 스프라이트, 1800×1800)
 ├── kplace_heritage_nature.jpg # K-명소: 안동 유네스코 유산 + 바다·자연 (6×3 스프라이트)
-├── kplace_night_hot.jpg     # K-명소: 고궁 야간 + 무료 불빛쇼·핫플 (6×3 스프라이트)
 ├── kplace_folk_theme.jpg    # K-명소: 민속·테마·명소 (3×3 스프라이트)
+├── kplace_sky_panoramas.jpg # K-명소: 16:9 와이드 파노라마 7장 세로 스프라이트 (960×3780)
 ├── README.md                # 이 문서
 ├── ATTRIBUTION_AND_LICENSE.md
 ├── DATA_GO_KR_DRAFT.md
 ├── LICENSE                  # MIT (원본 코드; 제3자 데이터는 ATTRIBUTION_AND_LICENSE.md 참고)
 └── .gitignore               # config.json, data/, audio/, .mini-apps/ 등 제외
 ```
+
+이미지 스프라이트는 모두 **9장**입니다: `kfood_pack_1–4.jpg`, `kbeauty_all.jpg`, `kplace_seoul_night_all.jpg`(이전 `kplace_all.jpg` + `kplace_night_hot.jpg`를 사진 손실 없이 합침), `kplace_heritage_nature.jpg`, `kplace_folk_theme.jpg`, `kplace_sky_panoramas.jpg`.
 
 `audio/`(미리 녹음한 MP3 71개)는 공개 저장소에 넣지 않았습니다 — 위 “음성 파일(`audio/`) 안내” 참고. 실행 중 자동으로 생기는 파일(배포 대상 아님): `$DATA_DIR/config.json`, `$DATA_DIR/culture_posts.db`, `$DATA_DIR/num_labels_<언어>.json`.
 

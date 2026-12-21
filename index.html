@@ -287,6 +287,41 @@
     gap: 6px;
     margin-top: 10px;
   }
+  .pano-showcase { display: flex; flex-direction: column; gap: 12px; margin: 4px 0 14px; }
+  .pano-card {
+    background: var(--surface-soft);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .pano-photo {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    background-image: url('kplace_sky_panoramas.jpg');
+    background-size: 100% 700%;
+    background-repeat: no-repeat;
+    background-position: 0% 0%;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.08);
+  }
+  .pano-photo.pano-0 { background-position: 0% 0%; }
+  .pano-photo.pano-1 { background-position: 0% 16.6667%; }
+  .pano-photo.pano-2 { background-position: 0% 33.3333%; }
+  .pano-photo.pano-3 { background-position: 0% 50%; }
+  .pano-photo.pano-4 { background-position: 0% 66.6667%; }
+  .pano-photo.pano-5 { background-position: 0% 83.3333%; }
+  .pano-photo.pano-6 { background-position: 0% 100%; }
+  .pano-photo.life-card-photo { margin-bottom: 10px; }
+  .pano-body { display: flex; flex-direction: column; gap: 4px; padding: 0 2px 2px; min-width: 0; }
+  .pano-name { font-family: Jua, Pretendard, sans-serif; font-size: 19px; color: var(--ink); line-height: 1.25; overflow-wrap: anywhere; word-break: break-word; }
+  .pano-rom { font-size: 11.5px; font-weight: 700; color: var(--blue); overflow-wrap: anywhere; word-break: break-word; }
+  .pano-when { font-size: 12.5px; font-weight: 800; color: var(--accent); line-height: 1.45; background: var(--accent-soft); border-radius: 8px; padding: 5px 8px; overflow-wrap: anywhere; word-break: break-word; }
+  .pano-info { font-size: 13px; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; }
   .culture-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -533,6 +568,156 @@
   .kp-drawer-cat:first-child { margin-top:2px; }
   #kpopArtistChips, #kpopArtistDrawer { min-width:0; }
   #kpopArtistDrawer { margin-top:4px; padding:10px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+
+  /* ===== 🔍 Universal Photo Zoom Lightbox ===== */
+  .food-thumb, .pano-photo { position: relative; cursor: zoom-in; }
+  .food-thumb::after, .pano-photo::after {
+    content: "";
+    position: absolute; right: 6px; bottom: 6px;
+    width: 24px; height: 24px; border-radius: 999px;
+    background-color: rgba(15,18,26,0.62);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 21 21'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: center; background-size: 14px 14px;
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.28);
+  }
+  .pano-photo::after { right: 10px; bottom: 10px; width: 34px; height: 34px; background-size: 19px 19px; }
+  #foodCommunityGrid img, #beautyCommunityGrid img, #foodPostPreview, #beautyPostPreview { cursor: zoom-in; }
+  #photoZoomOverlay {
+    position: fixed; inset: 0; z-index: 9999;
+    display: flex; flex-direction: column;
+    background: rgba(10,12,18,0.94);
+    color: #fff;
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity 0.16s ease;
+    touch-action: none; overscroll-behavior: contain;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #photoZoomOverlay.open { opacity: 1; visibility: visible; pointer-events: auto; }
+  .zoom-topbar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top));
+    min-height: 56px; flex-shrink: 0;
+  }
+  .zoom-caption { flex: 1; min-width: 0; max-height: 3.1em; overflow: hidden; }
+  .zoom-caption .zc-ko {
+    font-family: Jua, Pretendard, sans-serif;
+    font-size: 18px; line-height: 1.25; color: #fff;
+    overflow-wrap: anywhere;
+  }
+  .zoom-caption .zc-en {
+    font-size: 12px; font-weight: 600; color: #b9c4d6; line-height: 1.3; margin-top: 2px;
+    overflow-wrap: anywhere;
+  }
+  .zoom-close {
+    flex-shrink: 0; width: 48px; height: 48px; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.12);
+    color: #fff; font-size: 22px; font-weight: 800; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .zoom-close:active { transform: scale(0.93); background: rgba(255,255,255,0.24); }
+  .zoom-stage {
+    flex: 1; min-height: 0; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; touch-action: none; padding: 6px;
+  }
+  .zoom-frame {
+    flex-shrink: 0;
+    background-repeat: no-repeat;
+    border-radius: 10px;
+    box-shadow: 0 14px 44px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.12);
+    transform-origin: center center;
+    will-change: transform;
+    touch-action: none;
+    overflow: hidden;
+  }
+  .zoom-frame img { display: block; -webkit-user-drag: none; -webkit-user-select: none; user-select: none; }
+  .zoom-frame img.zoom-fit { width: 100%; height: 100%; object-fit: contain; border-radius: 10px; }
+  .zoom-frame img.zoom-sprite { position: absolute; left: 0; top: 0; max-width: none; pointer-events: none; }
+  .zoom-loading {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #9aa7bc; font-size: 13px; font-weight: 700;
+    pointer-events: none; text-align: center; padding: 12px;
+  }
+  .zoom-hint {
+    position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%);
+    max-width: 94%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    padding: 3px 12px; border-radius: 999px;
+    background: rgba(0,0,0,0.42); color: #cfd6e2;
+    font-size: 11.5px; font-weight: 600;
+    pointer-events: none;
+  }
+  .zoom-bottombar {
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    padding: 10px 16px calc(14px + env(safe-area-inset-bottom));
+  }
+  .zoom-btn {
+    width: 54px; height: 54px; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.12);
+    color: #fff; font-size: 26px; font-weight: 800; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .zoom-btn:active { transform: scale(0.93); background: rgba(255,255,255,0.24); }
+  .zoom-level {
+    min-width: 92px; height: 54px; padding: 0 14px; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.08);
+    color: #fff; font-size: 17px; font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .zoom-level:active { transform: scale(0.95); background: rgba(255,255,255,0.2); }
+
+  /* Opening quote strip — EJAE (이재) */
+  .ejae-opening {
+    margin: 0 0 10px;
+    padding: 9px 14px 8px 15px;
+    border: 1px solid #ecdcb9;
+    border-left: 4px solid #c9973b;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #fffefb 0%, #fbf4e4 100%);
+    box-shadow: 0 2px 7px rgba(160, 118, 30, 0.08);
+    color: #3b2a13;
+  }
+  .ejae-opening .ejae-quote {
+    font-family: Hahmlet, 'Nanum Myeongjo', Georgia, serif;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.42;
+    letter-spacing: -0.1px;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .ejae-opening .ejae-foot {
+    display: flex; flex-wrap: wrap; align-items: baseline;
+    justify-content: space-between; gap: 2px 10px;
+    margin-top: 3px;
+  }
+  .ejae-opening .ejae-orig {
+    flex: 1 1 auto; min-width: 0;
+    font-family: Hahmlet, Georgia, serif;
+    font-size: 11px; line-height: 1.35; font-style: italic;
+    color: #7a6338;
+  }
+  .ejae-opening .ejae-attr {
+    margin-left: auto; white-space: nowrap;
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.02em;
+    color: #8a6100;
+  }
+  @media (prefers-color-scheme: dark) {
+    .ejae-opening {
+      border-color: #4f4127; border-left-color: #d9a94a;
+      background: linear-gradient(135deg, #262019 0%, #211c15 100%);
+      box-shadow: none; color: #f4e8cd;
+    }
+    .ejae-opening .ejae-orig { color: #bfae8a; }
+    .ejae-opening .ejae-attr { color: #e0b45c; }
+  }
 </style>
 </head>
 <body>
@@ -548,6 +733,15 @@
     </div>
   </header>
   <div id="langStatus" class="notice hidden" style="margin:-6px 0 8px; text-align:right;"></div>
+
+  <!-- Opening quote strip — EJAE (이재) -->
+  <div id="ejaeOpening" class="ejae-opening">
+    <div id="ejaeQuoteMain" class="ejae-quote" data-en="“Rejection is redirection. Never give up — it’s never too late to shine like you were born to be.”">“거절(실패)은 이정표다. 빛나기에 늦은 때는 없다.”</div>
+    <div class="ejae-foot">
+      <span id="ejaeQuoteOrig" class="ejae-orig">“Rejection is redirection. Never give up — it’s never too late to shine like you were born to be.”</span>
+      <span id="ejaeQuoteAttr" class="ejae-attr" data-en="— EJAE (이재 · Singer of “Golden”)">— 이재 (EJAE · ‘Golden’ 가수)</span>
+    </div>
+  </div>
 
   <div id="topGoldenBanner" style="background:linear-gradient(135deg,#fff8e7 0%,#fef3c7 100%); border:1px solid #f5d07a; border-radius:14px; padding:10px 13px; margin:0 0 10px; color:#5a3b00; box-shadow:0 2px 8px rgba(180,130,20,0.08);">
     <div id="topQuoteMain" style="font-size:12.5px; font-weight:800; line-height:1.4;">“오직 한없이 가지고 싶은 것은 높은 문화의 힘이다. 문화의 힘은 우리 자신을 행복하게 하고, 나아가서 남에게도 행복을 주기 때문이다.”</div>
@@ -899,8 +1093,8 @@
         <button class="chip" data-ct="kpop" type="button" data-en="🎤 K-Pop (33)">🎤 K-팝 (33)</button>
         <button class="chip" data-ct="beauty" type="button" data-en="💄 K-Beauty (36)">💄 K-뷰티 (36)</button>
         <button class="chip" data-ct="places" type="button" data-en="🏯 K-Places (63)">🏯 K-명소 (63)</button>
-        <button class="chip" data-ct="life" type="button" data-en="🏥 Medical·Beauty·Experiences (5)">🏥 의료·뷰티·체험 (5)</button>
-        <button class="chip" data-ct="champions" type="button" data-en="🏆 World #1 Korea (15)">🏆 세계 1위 한국 (15)</button>
+        <button class="chip" data-ct="life" type="button" data-en="🏥 Medical·Beauty·Experiences (6)">🏥 의료·뷰티·체험 (6)</button>
+        <button class="chip" data-ct="champions" type="button" data-en="✨ Korea on the World Stage (15)">✨ 세계 속 한국 (15)</button>
       </div>
     </div>
 
@@ -938,7 +1132,7 @@
       <div id="kfoodHanjeongsikHero" style="margin-top:16px; background:linear-gradient(135deg,#fff8e6,#ffefc2); border:2px solid #e0b341; border-radius:14px; padding:14px;">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">
           <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 180px;">
-            <div class="food-thumb" role="img" aria-label="한정식 상차림 사진" style="width:92px; height:92px; flex-shrink:0; margin-bottom:0; background-image:url('kfood_pack_1.jpg'); background-size:600% 600%; background-position:0% 60%;"></div>
+            <div class="food-thumb" role="button" tabindex="0" aria-label="한정식 상차림 사진 크게 보기" data-zoom-title="한정식 상차림" data-zoom-sub="Hanjeongsik · Korean Full-Course Table" style="width:92px; height:92px; flex-shrink:0; margin-bottom:0; background-image:url('kfood_pack_1.jpg'); background-size:600% 600%; background-position:0% 60%;"></div>
             <div style="min-width:0;">
               <div style="font-size:18px; font-weight:800; color:#5c3d00;">👑 <span data-en="Hanjeongsik (Korean Full-Course Table)">한정식 (Hanjeongsik)</span></div>
               <div id="hanjeongSub" style="font-size:12px; color:#7a5600; margin-top:2px;">Korean Traditional Full-Course Table Setting · [hanjeongsik]</div>
@@ -1110,6 +1304,95 @@
         <button class="chip" data-pcat="busan" type="button" data-en="Busan · Gyeongju (6)">부산·경주 (6)</button>
         <button class="chip" data-pcat="region" type="button" data-en="Nationwide Coast &amp; Nature (12)">전국 바다·자연 명소 (12)</button>
       </div>
+      <div id="placePanoShowcase" class="pano-showcase">
+        <div class="section-title" style="margin-bottom:0;"><span data-en="🌃 Iconic Seoul &amp; 4-Season Panoramas (7)">🌃 한국 사계절 · 서울 대표 파노라마 (7)</span></div>
+        <div class="pano-card">
+          <div class="pano-photo pano-0" role="button" tabindex="0" aria-label="롯데월드타워 서울스카이 야간 전경 파노라마 크게 보기" data-en-title="Lotte World Tower · Seoul Sky (123F) Night Panorama"></div>
+          <div class="pano-body">
+            <div class="pano-name">🌃 롯데월드타워 서울스카이 (123층) 야간 전경</div>
+            <div class="pano-rom" data-en="Lotte World Tower · Seoul Sky (123F) Night View · [rotte woldeu tawo · seoul seukai · yagan jeongyeong]">Lotte World Tower · Seoul Sky (123F) Night View · [rotte woldeu tawo · seoul seukai · yagan jeongyeong]</div>
+            <div class="pano-info" data-en="Paid observation deck — 360° panoramic night views of the winding Han River, Seokchon Lake, and the glittering Gangnam skyline from the 123rd floor. Tip: arrive about 30 minutes before sunset for the best golden-to-night light!">유료 전망대 — 123층에서 한강·석촌호수·강남 스카이라인까지 360° 파노라마 야경을 내려다보는 서울 최고 전망대! 일몰 30분 전 입장을 추천해요.</div>
+            <div class="speak-row" style="margin-top:4px; gap:6px;">
+              <button class="btn btn-primary pano-speak" data-pano-ko="0" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🔊 Korean">🔊 한국어</button>
+              <button class="btn btn-blue pano-speak" data-pano-tr="0" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🌍 Listen">🌍 내 언어로 듣기</button>
+            </div>
+          </div>
+        </div>
+        <div class="pano-card">
+          <div class="pano-photo pano-1" role="button" tabindex="0" aria-label="남산서울타워 야간 서울 전경 파노라마 크게 보기" data-en-title="Namsan Seoul Tower · Night View of Seoul"></div>
+          <div class="pano-body">
+            <div class="pano-name">🌃 남산서울타워 야간 서울 전경</div>
+            <div class="pano-rom" data-en="Namsan Seoul Tower · Night View of Seoul · [namsan seoul tawo · yagan seoul jeongyeong]">Namsan Seoul Tower · Night View of Seoul · [namsan seoul tawo · yagan seoul jeongyeong]</div>
+            <div class="pano-info" data-en="Paid tower deck OR FREE outdoor plaza/deck views! From dusk to night, enjoy sweeping 360° views of downtown Seoul, the ancient city wall, and the glowing Han River bridges from Namsan Mountain.">전망대 유료 · 야외 전망 데크·팔각정 무료! 해질녘부터 밤까지 서울 도심과 한강 야경을 360°로 감상하는 남산 대표 야경 명소예요.</div>
+            <div class="speak-row" style="margin-top:4px; gap:6px;">
+              <button class="btn btn-primary pano-speak" data-pano-ko="1" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🔊 Korean">🔊 한국어</button>
+              <button class="btn btn-blue pano-speak" data-pano-tr="1" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🌍 Listen">🌍 내 언어로 듣기</button>
+            </div>
+          </div>
+        </div>
+        <div class="pano-card">
+          <div class="pano-photo pano-2" role="button" tabindex="0" aria-label="한국의 겨울 설원 대관령·덕유산·한라산 파노라마 크게 보기" data-en-title="Korean Winter Snowfield · Daegwallyeong · Deogyusan · Hallasan Panorama"></div>
+          <div class="pano-body">
+            <div class="pano-name">❄️ 한국의 겨울 설원 (대관령·덕유산·한라산)</div>
+            <div class="pano-rom" data-en="Korean Winter Snowfield · Daegwallyeong · Deogyusan · Hallasan · [hangugui gyeoul seorwon]">Korean Winter Snowfield · Daegwallyeong · Deogyusan · Hallasan · [hangugui gyeoul seorwon]</div>
+            <div class="pano-info" data-en="Best Dec–Feb! Frost-covered trees and endless pure white snowfields across Daegwallyeong, Deogyusan &amp; Hallasan — Korea's magical winter wonderland.">12월~2월 겨울 추천! 눈꽃 상고대와 끝없이 펼쳐진 순백의 설원 — 사계절이 뚜렷한 한국의 겨울 왕국 풍경이에요.</div>
+            <div class="speak-row" style="margin-top:4px; gap:6px;">
+              <button class="btn btn-primary pano-speak" data-pano-ko="2" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🔊 Korean">🔊 한국어</button>
+              <button class="btn btn-blue pano-speak" data-pano-tr="2" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🌍 Listen">🌍 내 언어로 듣기</button>
+            </div>
+          </div>
+        </div>
+        <div class="pano-card">
+          <div class="pano-photo pano-3" role="button" tabindex="0" aria-label="한강 유람선 드론 야경 뷰 파노라마 크게 보기" data-en-title="Hangang River Cruise · Drone Night View Panorama"></div>
+          <div class="pano-body">
+            <div class="pano-name">🚢 한강 유람선 드론 야경 뷰</div>
+            <div class="pano-rom" data-en="Hangang River Cruise · Drone Night View · [hangang yuramseon deuron yagyeong byu]">Hangang River Cruise · Drone Night View · [hangang yuramseon deuron yagyeong byu]</div>
+            <div class="pano-info" data-en="Aerial drone view of a glowing Han River cruise ship gliding past glittering Seoul bridges and skyline reflections at night (paid boarding from Yeouido/Jamsil).">밤 한강 위를 가르는 유람선과 황금빛 물결, 반짝이는 교량과 서울 스카이라인을 하늘에서 내려다본 드론 파노라마! (유료 탑승 · 여의도/잠실 선착장)</div>
+            <div class="speak-row" style="margin-top:4px; gap:6px;">
+              <button class="btn btn-primary pano-speak" data-pano-ko="3" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🔊 Korean">🔊 한국어</button>
+              <button class="btn btn-blue pano-speak" data-pano-tr="3" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🌍 Listen">🌍 내 언어로 듣기</button>
+            </div>
+          </div>
+        </div>
+        <div class="pano-card">
+          <div class="pano-photo pano-4" role="button" tabindex="0" aria-label="여의도 봄꽃축제 벚꽃 파노라마 크게 보기" data-en-title="Yeouido Spring Flower Festival · Cherry Blossoms Panorama"></div>
+          <div class="pano-body">
+            <div class="pano-name">🌸 여의도 봄꽃축제 (벚꽃 · 무료)</div>
+            <div class="pano-rom" data-en="Yeouido Spring Flower Festival · Cherry Blossoms · [yeouido bomkkot chukje]">Yeouido Spring Flower Festival · Cherry Blossoms · [yeouido bomkkot chukje]</div>
+            <div class="pano-when" data-en="Festival dates: usually early April (2026 official dates: Apr 3–7, 11:30–21:30)">축제 기간: 보통 매년 4월 초 (2026년 공식 일정: 4/3(금)~4/7(화) · 11:30~21:30)</div>
+            <div class="pano-info" data-en="FREE festival! Pink cherry blossom tunnels behind the National Assembly along Yeouiseo-ro, lit up at night with street performances! (Dates shift slightly each year with blooms.)">여의서로 국회 뒤편을 분홍빛으로 수놓는 무료 벚꽃 터널과 밤 조명·거리 공연! (개화 시기에 따라 매년 변동)</div>
+            <div class="speak-row" style="margin-top:4px; gap:6px;">
+              <button class="btn btn-primary pano-speak" data-pano-ko="4" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🔊 Korean">🔊 한국어</button>
+              <button class="btn btn-blue pano-speak" data-pano-tr="4" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🌍 Listen">🌍 내 언어로 듣기</button>
+            </div>
+          </div>
+        </div>
+        <div class="pano-card">
+          <div class="pano-photo pano-5" role="button" tabindex="0" aria-label="한강 불빛 공연 드론 라이트 쇼 파노라마 크게 보기" data-en-title="Hangang Drone Light Show Panorama"></div>
+          <div class="pano-body">
+            <div class="pano-name">✨ 한강 불빛 공연 드론 라이트 쇼 (무료)</div>
+            <div class="pano-rom" data-en="Hangang Drone Light Show · FREE · [hangang bulbit gongyeon deuron raiteu syo]">Hangang Drone Light Show · FREE · [hangang bulbit gongyeon deuron raiteu syo]</div>
+            <div class="pano-when" data-en="Show season: spring Apr–Jun (2026: Apr 10–Jun 5, 5 shows) · fall Sep–Oct (2026: Sep 12–Oct 31, 3 shows) · usually 20:30–20:45">공연 기간: 상반기 4~6월(2026: 4/10~6/5, 5회) · 하반기 9~10월(2026: 9/12~10/31, 3회) · 보통 밤 20:30~20:45</div>
+            <div class="pano-info" data-en="FREE show! 1,200–2,000 synchronized drones light up the night sky over Yeouido, Ttukseom &amp; Jamsil Hangang Parks! (Weather-dependent — may be delayed or cancelled in rain or strong wind.)">무료 관람! 1,200~2,000대의 드론이 여의도·뚝섬·잠실한강공원 밤하늘을 수놓아요. (우천·강풍 시 지연/취소 가능)</div>
+            <div class="speak-row" style="margin-top:4px; gap:6px;">
+              <button class="btn btn-primary pano-speak" data-pano-ko="5" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🔊 Korean">🔊 한국어</button>
+              <button class="btn btn-blue pano-speak" data-pano-tr="5" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🌍 Listen">🌍 내 언어로 듣기</button>
+            </div>
+          </div>
+        </div>
+        <div class="pano-card">
+          <div class="pano-photo pano-6" role="button" tabindex="0" aria-label="한강 잔디밭 피크닉 · 라면 &amp; 치킨 배달 파노라마 크게 보기" data-en-title="Hangang Lawn Picnic · Ramyeon &amp; Chicken Delivery Panorama"></div>
+          <div class="pano-body">
+            <div class="pano-name">🍜 한강 잔디밭 피크닉 · 라면 &amp; 치킨 배달</div>
+            <div class="pano-rom" data-en="Hangang Lawn Picnic · Ramyeon &amp; Chicken Delivery · [hangang jandibat pikeunik · ramyeon &amp; chikin baedal]">Hangang Lawn Picnic · Ramyeon &amp; Chicken Delivery · [hangang jandibat pikeunik · ramyeon &amp; chikin baedal]</div>
+            <div class="pano-info" data-en="Hundreds of picnic mats and tents gathered along the Han River lawn — friends, couples, and families enjoying instant Hangang ramyeon and delivered fried chicken under the glowing Banpo Bridge fountain, Lotte World Tower, and sparkling Gangnam skyline.">수백 개의 돗자리와 텐트 아래 삼삼오오 모여 즐기는 한강 라면과 배달 치킨! 반포대교 무지개 분수와 롯데월드타워·강남 야경을 함께 만끽하는 서울만의 살아 있는 밤 문화예요.</div>
+            <div class="speak-row" style="margin-top:4px; gap:6px;">
+              <button class="btn btn-primary pano-speak" data-pano-ko="6" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🔊 Korean">🔊 한국어</button>
+              <button class="btn btn-blue pano-speak" data-pano-tr="6" type="button" style="min-height:36px; padding:4px 12px; font-size:12.5px;" data-en="🌍 Listen">🌍 내 언어로 듣기</button>
+            </div>
+          </div>
+        </div>
+      </div>
       <div id="kplaceGrid" class="culture-grid food-photo-grid"></div>
       <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:14px; padding:12px; margin-top:12px;">
         <div class="section-title" style="margin-bottom:6px; font-size:14px;"><span data-en="🔥 Viral Korean Videos You'll Want to Visit (4K·8K)">🔥 보기만 해도 가고 싶은 한국 인기 영상 (4K·8K)</span></div>
@@ -1138,15 +1421,16 @@
       <div class="section-title"><span data-en="⚡ Korean Medical · Glasses · Beauty Experiences That Amaze Visitors">⚡ 세계인이 감탄하는 한국 의료 · 안경 · 뷰티 체험</span></div>
       <div style="background:linear-gradient(135deg,#eef7ff 0%,#fff4f8 100%); border:1.5px solid #c9dff5; border-radius:14px; padding:12px 14px; margin-bottom:12px;">
         <div id="lifeBannerTitle" style="font-size:14px; font-weight:800; color:#184a7a; margin-bottom:4px;">빠른 속도 · 세계 최고 수준 · 합리적 가격 · 친절한 서비스</div>
-        <div id="lifeBannerSub" style="font-size:12.5px; color:#35536f; line-height:1.45;">Fast, accurate, affordable, and unexpectedly thoughtful — the 5 everyday Korean experiences that amaze international visitors most.</div>
+        <div id="lifeBannerSub" style="font-size:12.5px; color:#35536f; line-height:1.45;">Fast, accurate, affordable, and unexpectedly thoughtful — the 6 everyday Korean experiences that amaze international visitors most.</div>
       </div>
       <div id="lifeCatChips" class="cat-chips" style="margin-bottom:10px;">
-        <button class="chip active" data-lcat="all" type="button" data-en="All (5)">전체 (5)</button>
+        <button class="chip active" data-lcat="all" type="button" data-en="All (6)">전체 (6)</button>
         <button class="chip" data-lcat="medical" type="button" data-en="🏥 Same-Day Medical">🏥 당일 의료</button>
         <button class="chip" data-lcat="glasses" type="button" data-en="👓 Express Glasses">👓 초고속 안경</button>
         <button class="chip" data-lcat="aesthetic" type="button" data-en="✨ Skin · Aesthetic">✨ 피부·성형</button>
         <button class="chip" data-lcat="hair" type="button" data-en="💇 Hair Salon">💇 미용실 서비스</button>
         <button class="chip" data-lcat="makeup" type="button" data-en="💄 Makeup · Personal Color">💄 화장·퍼스널컬러</button>
+        <button class="chip" data-lcat="hangang" type="button" data-en="🍜 Hangang Ramyeon · Delivery">🍜 한강 라면·배달</button>
       </div>
       <div id="klifeGrid" style="display:flex; flex-direction:column; gap:10px;"></div>
       <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:14px; padding:12px; margin-top:12px;">
@@ -1156,7 +1440,7 @@
     </div>
 
     <div id="cultureChampionsPanel" class="card hidden">
-      <div class="section-title"><span data-en="🏆 Where Korea Ranks #1 in the World (15 World-Class Fields)">🏆 한국이 전 세계 1등인 분야 (15대 월드클래스)</span></div>
+      <div class="section-title"><span data-en="✨ Korea on the World Stage (15 Highlights)">✨ 세계 속 한국 (15가지 분야)</span></div>
       <div id="kimguBanner" style="background:linear-gradient(135deg,#fff8e7,#fef3c7); border:1px solid #f5d07a; border-radius:14px; padding:12px 14px; margin-bottom:12px; color:#5a3b00;">
         <div id="kimguQ1" style="font-size:14px; font-weight:800; line-height:1.45;">“오직 한없이 가지고 싶은 것은 높은 문화의 힘이다. 문화의 힘은 우리 자신을 행복하게 하고, 나아가서 남에게도 행복을 주기 때문이다.”</div>
         <div id="kimguA1" style="font-size:12px; font-weight:700; color:#8a6100; margin-top:4px;">— 백범 김구 (Baekbeom Kim Koo) 《백범일지 · 나의 소원》</div>
@@ -1169,7 +1453,7 @@
       </div>
       <div id="kchampGrid" class="culture-grid" style="grid-template-columns:1fr;"></div>
       <div style="background:var(--surface-soft); border:1px solid var(--border); border-radius:14px; padding:12px; margin-top:12px;">
-        <div class="section-title" style="margin-bottom:6px; font-size:14px;"><span data-en="🎬 50 World #1 Korean Videos — Watch on YouTube">🎬 소름 돋는 세계 1위 대표 영상 바로가기 (50편)</span></div>
+        <div class="section-title" style="margin-bottom:6px; font-size:14px;"><span data-en="🎬 50 Korean Videos on the World Stage — Watch on YouTube">🎬 세계 속 한국 대표 영상 바로가기 (50편)</span></div>
         <div class="notice" style="margin-top:0; margin-bottom:10px; font-size:12px;" data-en="External videos do not play inside the app — tap any YouTube link below to watch. (Unified labels · grouped by era &amp; field)">외부 영상은 앱 안에서 직접 재생되지 않아 아래 유튜브 링크에서 바로 감상할 수 있습니다. (규격 통일 · 시대/분야별 정리)</div>
 
         <style>
@@ -1288,6 +1572,26 @@
     <div id="footerLine2" data-en="Vocabulary sources: NIKL Basic Korean Dictionary &amp; TOPIK Vocab (KOGL Type 1) · Tano (CC BY-SA 4.0) · NIKL Learner DB (CC BY-SA 2.0 KR). Modified word data is shared under CC BY-SA.">어휘 출처: 국립국어원 한국어 학습용 어휘 목록(공공누리 제1유형) · Tano(CC BY-SA 4.0) · 국립국어원 한국어기초사전(CC BY-SA 2.0 KR).</div>
     <div id="footerLine3" data-en="Brand, artist &amp; movie names are for learning/search only (no official affiliation). External videos/previews link directly to YouTube &amp; Apple Music.">브랜드·가수·작품명은 학습·검색 안내용(공식 제휴 아님). 영상·미리듣기는 YouTube 및 Apple Music 공식 경로로 연결됩니다.</div>
   </footer>
+</div>
+
+<!-- 🔍 Universal Photo Zoom Lightbox -->
+<div id="photoZoomOverlay" role="dialog" aria-modal="true" aria-label="사진 크게 보기" aria-hidden="true">
+  <div class="zoom-topbar">
+    <div class="zoom-caption">
+      <div class="zc-ko" id="zoomCaptionKo"></div>
+      <div class="zc-en" id="zoomCaptionEn"></div>
+    </div>
+    <button id="zoomCloseBtn" class="zoom-close" type="button" aria-label="닫기">✕</button>
+  </div>
+  <div class="zoom-stage" id="zoomStage">
+    <div class="zoom-frame" id="zoomFrame"></div>
+    <div class="zoom-hint" id="zoomHint"></div>
+  </div>
+  <div class="zoom-bottombar">
+    <button id="zoomOutBtn" class="zoom-btn" type="button" aria-label="축소">−</button>
+    <button id="zoomResetBtn" class="zoom-level" type="button" aria-label="원래 크기">1.0×</button>
+    <button id="zoomInBtn" class="zoom-btn" type="button" aria-label="확대">＋</button>
+  </div>
 </div>
 
 <script>
@@ -1441,6 +1745,12 @@
   }
 
   // English baselines that are not in the DOM as data-en attributes
+  const EJAE_QUOTE = {
+    ko: '“거절(실패)은 이정표다. 빛나기에 늦은 때는 없다.”',
+    en: '“Rejection is redirection. Never give up — it’s never too late to shine like you were born to be.”',
+    attrKo: '— 이재 (EJAE · ‘Golden’ 가수)',
+    attrEn: '— EJAE (이재 · Singer of “Golden”)',
+  };
   const TOP_QUOTE = {
     ko: '“오직 한없이 가지고 싶은 것은 높은 문화의 힘이다. 문화의 힘은 우리 자신을 행복하게 하고, 나아가서 남에게도 행복을 주기 때문이다.”',
     en: '“The only thing I desire is the power of a high culture — for it makes us happy, and extends happiness to others.”',
@@ -1466,8 +1776,8 @@
   const LIFE_BANNER = {
     koTitle: '빠른 속도 · 세계 최고 수준 · 합리적 가격 · 친절한 서비스',
     enTitle: 'Fast · World-Class · Affordable · Friendly Service',
-    enSub: 'The 5 everyday Korean experiences that amaze international visitors most.',
-    koSub: 'Fast, accurate, affordable, and unexpectedly thoughtful — the 5 everyday Korean experiences that amaze international visitors most.',
+    enSub: 'The 6 everyday Korean experiences that amaze international visitors most.',
+    koSub: 'Fast, accurate, affordable, and unexpectedly thoughtful — the 6 everyday Korean experiences that amaze international visitors most.',
   };
   const LIFE_TIPS = {
     koLabel: '📌 이용 전 알아 두면 좋은 팁 (Good to Know)',
@@ -1533,7 +1843,7 @@
     'Lotte World Tower': '123-floor observation deck and Seokchon Lake walk — an icon of the Seoul skyline.',
     'Dongdaemun Design Plaza': 'Futuristic silver curves at Seoul’s design landmark — also home to the FREE Seoul Light night projection show.',
     'Seongsu-dong': 'Trendy cafés and pop-up stores inside renovated red-brick warehouses.',
-    'Hangang Banpo Bridge': 'The Moonlight Rainbow Fountain show and Hangang ramyeon picnics — a favorite night spot.',
+    'Hangang Banpo Bridge': 'Famous for the Moonlight Rainbow Fountain show, riverside instant Hangang ramyeon machines, and fried chicken delivery zones right to your picnic mat!',
     'Haeundae Beach': 'Emerald sea backed by a high-rise beach city — Busan’s signature beach.',
     'Gamcheon Culture Village': 'A hillside art village of pastel houses stacked like stairs.',
     'Gwangan Bridge': 'Busan’s best night drive — a dazzling light show reflecting on the sea.',
@@ -1769,6 +2079,14 @@
         ['Shop Right Away', 'Take your analysis sheet to Olive Young, test the products picked for you, and buy on the spot.'],
       ],
     },
+    hangang: {
+      badge: '🛵 Han River Must-Do · Delivery Zone Picnic',
+      points: [
+        ['Instant Han River Ramyeon', 'Grab a bowl, egg & cheese at the riverside convenience store, scan, and let the induction machine boil it hot in ~4 minutes (popular at Banpo, Yeouido & Ttukseom).'],
+        ['Han River Delivery Zones', 'Select a marked "Delivery Zone" in food delivery apps and crispy chicken, pizza, or tteokbokki arrives right near the grass! Rent a picnic mat and enjoy under the night sky.'],
+        ['Visitor Tip', 'Convenience stores accept cards easily. Some delivery apps require a Korean phone number—ask a friend, your hotel, or check the park\'s delivery zone signboard.'],
+      ],
+    },
   };
 
 
@@ -1786,6 +2104,12 @@
       attr.textContent = trEn(TOP_QUOTE.attrEn);
       orig.textContent = TOP_QUOTE.ko;
     }
+  }
+  // EJAE opening strip: main quote & attribution follow data-en; show the counterpart language below.
+  function refreshEjaeOpening() {
+    const orig = $('ejaeQuoteOrig');
+    if (!orig) return;
+    orig.textContent = appLang === 'ko' ? EJAE_QUOTE.en : EJAE_QUOTE.ko;
   }
   function applyVidLinks() {
     document.querySelectorAll('#cultureChampionsPanel .vid-link .vid-text').forEach(tv => {
@@ -1835,6 +2159,7 @@
   }
   function rerenderAllTexts() {
     refreshTopBanner();
+    refreshEjaeOpening();
     if ($('speedBtn')) $('speedBtn').textContent = slowMode ? L('🐢 천천히 듣기', '🐢 Slow (0.7×)') : L('🔊 보통 속도', '🔊 Normal Speed');
     refreshEn2KoTexts();
     if (typeof selectJamo === 'function' && typeof currentJamo !== 'undefined') selectJamo(currentJamo, false);
@@ -3929,36 +4254,36 @@
 
   const KPLACES = [
     // 고궁 야간 개장 (9)
-    { cat:'palace', img:'kplace_night_hot.jpg', pos:'0% 0%', ko:'경복궁 경회루 (야간 개장)', rom:'gyeonghoeru', en:'Gyeongbokgung Gyeonghoeru Night', koDesc:'연못 위로 황금빛 누각이 완벽하게 비치는 봄·가을 야간 개장 최고의 절경' },
-    { cat:'palace', img:'kplace_night_hot.jpg', pos:'20% 0%', ko:'창덕궁 달빛기행 (야간)', rom:'changdeokgung dalbitgihaeng', en:'Changdeokgung Moonlight Tour', koDesc:'청사초롱을 들고 유네스코 세계유산 궁궐을 거니는 외국인 인기 1위 야간 프로그램' },
-    { cat:'palace', img:'kplace_night_hot.jpg', pos:'40% 0%', ko:'창경궁 대온실 (야간 개장)', rom:'changgyeonggung daeonsil', en:'Changgyeonggung Night Opening', koDesc:'한국 최초 서양식 유리 온실과 고궁 전각이 밤하늘 아래 은은하게 빛나는 곳' },
-    { cat:'palace', img:'kplace_night_hot.jpg', pos:'0% 50%', ko:'덕수궁 석조전 (야간 개장)', rom:'deoksugung seokjojeon', en:'Deoksugung Seokjojeon Night', koDesc:'고풍스러운 전통 한옥과 서양식 석조 건축, 돌담길이 어우러진 서울 도심 야경' },
-    { cat:'palace', img:'kplace_night_hot.jpg', pos:'20% 50%', ko:'경희궁 (야간 풍경)', rom:'gyeonghuigung', en:'Gyeonghuigung Palace Night', koDesc:'소나무 숲 사이로 고요하고 우아한 조선 왕실의 밤 정취를 즐길 수 있는 궁궐' },
-    { cat:'palace', img:'kplace_night_hot.jpg', pos:'40% 50%', ko:'광화문 (야경·미디어파사드)', rom:'gwanghwamun', en:'Gwanghwamun Gate Night', koDesc:'서울의 중심을 밝히는 경복궁 정문으로 밤마다 웅장한 조명과 야경이 펼쳐지는 명소' },
-    { cat:'palace', img:'kplace_night_hot.jpg', pos:'0% 100%', ko:'종묘 정전 (야간 분위기)', rom:'jongmyo', en:'Jongmyo Royal Shrine', koDesc:'조선 왕과 왕비의 신위를 모신 유네스코 세계유산으로 장엄한 건축미가 돋보이는 곳' },
-    { cat:'palace', img:'kplace_night_hot.jpg', pos:'20% 100%', ko:'경주 동궁과 월지 (안압지)', rom:'donggung gwa wolji', en:'Donggung Palace & Wolji Pond', koDesc:'신라 왕궁의 밤 연못 위에 황금빛 누각이 거울처럼 비치는 대한민국 대표 야경' },
-    { cat:'palace', img:'kplace_night_hot.jpg', pos:'40% 100%', ko:'수원화성 화홍문 (야간)', rom:'hwahongmun', en:'Suwon Hwaseong Night', koDesc:'아치형 수문 위로 비치는 화려한 조명이 물결과 어우러지는 야간 산책 명소' },
+    { cat:'palace', img:'kplace_seoul_night_all.jpg', pos:'0% 60%', ko:'경복궁 경회루 (야간 개장)', rom:'gyeonghoeru', en:'Gyeongbokgung Gyeonghoeru Night', koDesc:'연못 위로 황금빛 누각이 완벽하게 비치는 봄·가을 야간 개장 최고의 절경' },
+    { cat:'palace', img:'kplace_seoul_night_all.jpg', pos:'20% 60%', ko:'창덕궁 달빛기행 (야간)', rom:'changdeokgung dalbitgihaeng', en:'Changdeokgung Moonlight Tour', koDesc:'청사초롱을 들고 유네스코 세계유산 궁궐을 거니는 외국인 인기 1위 야간 프로그램' },
+    { cat:'palace', img:'kplace_seoul_night_all.jpg', pos:'40% 60%', ko:'창경궁 대온실 (야간 개장)', rom:'changgyeonggung daeonsil', en:'Changgyeonggung Night Opening', koDesc:'한국 최초 서양식 유리 온실과 고궁 전각이 밤하늘 아래 은은하게 빛나는 곳' },
+    { cat:'palace', img:'kplace_seoul_night_all.jpg', pos:'0% 80%', ko:'덕수궁 석조전 (야간 개장)', rom:'deoksugung seokjojeon', en:'Deoksugung Seokjojeon Night', koDesc:'고풍스러운 전통 한옥과 서양식 석조 건축, 돌담길이 어우러진 서울 도심 야경' },
+    { cat:'palace', img:'kplace_seoul_night_all.jpg', pos:'20% 80%', ko:'경희궁 (야간 풍경)', rom:'gyeonghuigung', en:'Gyeonghuigung Palace Night', koDesc:'소나무 숲 사이로 고요하고 우아한 조선 왕실의 밤 정취를 즐길 수 있는 궁궐' },
+    { cat:'palace', img:'kplace_seoul_night_all.jpg', pos:'40% 80%', ko:'광화문 (야경·미디어파사드)', rom:'gwanghwamun', en:'Gwanghwamun Gate Night', koDesc:'서울의 중심을 밝히는 경복궁 정문으로 밤마다 웅장한 조명과 야경이 펼쳐지는 명소' },
+    { cat:'palace', img:'kplace_seoul_night_all.jpg', pos:'0% 100%', ko:'종묘 정전 (야간 분위기)', rom:'jongmyo', en:'Jongmyo Royal Shrine', koDesc:'조선 왕과 왕비의 신위를 모신 유네스코 세계유산으로 장엄한 건축미가 돋보이는 곳' },
+    { cat:'palace', img:'kplace_seoul_night_all.jpg', pos:'20% 100%', ko:'경주 동궁과 월지 (안압지)', rom:'donggung gwa wolji', en:'Donggung Palace & Wolji Pond', koDesc:'신라 왕궁의 밤 연못 위에 황금빛 누각이 거울처럼 비치는 대한민국 대표 야경' },
+    { cat:'palace', img:'kplace_seoul_night_all.jpg', pos:'40% 100%', ko:'수원화성 화홍문 (야간)', rom:'hwahongmun', en:'Suwon Hwaseong Night', koDesc:'아치형 수문 위로 비치는 화려한 조명이 물결과 어우러지는 야간 산책 명소' },
     // 서울 (9)
-    { cat:'seoul', img:'kplace_all.jpg', pos:'0% 0%', ko:'경복궁', rom:'gyeongbokgung', en:'Gyeongbokgung Palace', koDesc:'조선 왕조의 법궁으로 한복 체험과 수문장 교대식이 인기인 서울 대표 고궁' },
-    { cat:'seoul', img:'kplace_all.jpg', pos:'20% 0%', ko:'N서울타워', rom:'N seoul tawo', en:'N Seoul Tower', koDesc:'남산 꼭대기에서 서울 야경을 한눈에 내려다보는 대표 랜드마크' },
-    { cat:'seoul', img:'kplace_all.jpg', pos:'40% 0%', ko:'북촌한옥마을', rom:'bukchon hanok maeul', en:'Bukchon Hanok Village', koDesc:'수백 년 된 전통 한옥 골목과 현대 빌딩이 어우러진 포토 명소' },
-    { cat:'seoul', img:'kplace_all.jpg', pos:'0% 50%', ko:'명동 거리', rom:'myeongdong', en:'Myeongdong Street', koDesc:'K-뷰티 쇼핑과 길거리 음식 야시장으로 항상 북적이는 대표 관광지' },
-    { cat:'seoul', img:'kplace_all.jpg', pos:'20% 50%', ko:'홍대 거리', rom:'hongdae', en:'Hongdae Street', koDesc:'버스킹 공연·인디 문화·카페·쇼핑이 가득한 젊은 에너지의 거리' },
-    { cat:'seoul', img:'kplace_all.jpg', pos:'40% 50%', ko:'롯데월드타워', rom:'rotte woldeu tawo', en:'Lotte World Tower', koDesc:'123층 초고층 전망대와 석촌호수 산책로가 유명한 서울 스카이라인' },
-    { cat:'seoul', img:'kplace_all.jpg', pos:'0% 100%', ko:'동대문디자인플라자(DDP)', rom:'DDP', en:'Dongdaemun Design Plaza', koDesc:'미래적인 은빛 곡선 건축과 무료 야간 불빛쇼(서울라이트 DDP)로 유명한 서울 디자인 명소' },
-    { cat:'seoul', img:'kplace_all.jpg', pos:'20% 100%', ko:'성수동 카페거리', rom:'seongsudong', en:'Seongsu-dong', koDesc:'붉은 벽돌 창고를 개조한 감성 카페·팝업스토어가 모인 핫플레이스' },
-    { cat:'seoul', img:'kplace_all.jpg', pos:'40% 100%', ko:'한강공원 반포대교', rom:'banpodaegyo', en:'Hangang Banpo Bridge', koDesc:'달빛 무지개 분수 쇼와 한강 라면 피크닉으로 사랑받는 야경 명소' },
+    { cat:'seoul', img:'kplace_seoul_night_all.jpg', pos:'0% 0%', ko:'경복궁', rom:'gyeongbokgung', en:'Gyeongbokgung Palace', koDesc:'조선 왕조의 법궁으로 한복 체험과 수문장 교대식이 인기인 서울 대표 고궁' },
+    { cat:'seoul', img:'kplace_seoul_night_all.jpg', pos:'20% 0%', ko:'N서울타워', rom:'N seoul tawo', en:'N Seoul Tower', koDesc:'남산 꼭대기에서 서울 야경을 한눈에 내려다보는 대표 랜드마크' },
+    { cat:'seoul', img:'kplace_seoul_night_all.jpg', pos:'40% 0%', ko:'북촌한옥마을', rom:'bukchon hanok maeul', en:'Bukchon Hanok Village', koDesc:'수백 년 된 전통 한옥 골목과 현대 빌딩이 어우러진 포토 명소' },
+    { cat:'seoul', img:'kplace_seoul_night_all.jpg', pos:'0% 20%', ko:'명동 거리', rom:'myeongdong', en:'Myeongdong Street', koDesc:'K-뷰티 쇼핑과 길거리 음식 야시장으로 항상 북적이는 대표 관광지' },
+    { cat:'seoul', img:'kplace_seoul_night_all.jpg', pos:'20% 20%', ko:'홍대 거리', rom:'hongdae', en:'Hongdae Street', koDesc:'버스킹 공연·인디 문화·카페·쇼핑이 가득한 젊은 에너지의 거리' },
+    { cat:'seoul', img:'kplace_seoul_night_all.jpg', pos:'40% 20%', ko:'롯데월드타워', rom:'rotte woldeu tawo', en:'Lotte World Tower', koDesc:'123층 초고층 전망대와 석촌호수 산책로가 유명한 서울 스카이라인' },
+    { cat:'seoul', img:'kplace_seoul_night_all.jpg', pos:'0% 40%', ko:'동대문디자인플라자(DDP)', rom:'DDP', en:'Dongdaemun Design Plaza', koDesc:'미래적인 은빛 곡선 건축과 무료 야간 불빛쇼(서울라이트 DDP)로 유명한 서울 디자인 명소' },
+    { cat:'seoul', img:'kplace_seoul_night_all.jpg', pos:'20% 40%', ko:'성수동 카페거리', rom:'seongsudong', en:'Seongsu-dong', koDesc:'붉은 벽돌 창고를 개조한 감성 카페·팝업스토어가 모인 핫플레이스' },
+    { cat:'seoul', img:'kplace_seoul_night_all.jpg', pos:'40% 40%', ko:'한강공원 반포대교', rom:'banpodaegyo', en:'Hangang Banpo Bridge', koDesc:'달빛 무지개 분수 쇼, 편의점 즉석 한강 라면 기계, 잔디밭 치킨·음식 배달존 피크닉으로 외국인들 열광하는 서울 대표 야경 명소!' },
     // 부산·경주 (4)
-    { cat:'busan', img:'kplace_all.jpg', pos:'60% 0%', ko:'해운대 해수욕장', rom:'haeundae', en:'Haeundae Beach', koDesc:'에메랄드빛 바다와 초고층 해변 도시 풍경이 어우러진 부산 대표 해변' },
-    { cat:'busan', img:'kplace_all.jpg', pos:'80% 0%', ko:'감천문화마을', rom:'gamcheon munhwa maeul', en:'Gamcheon Culture Village', koDesc:'산자락에 알록달록 파스텔 집들이 계단처럼 펼쳐진 예술 마을' },
-    { cat:'busan', img:'kplace_all.jpg', pos:'100% 0%', ko:'광안대교', rom:'gwangandaegyo', en:'Gwangan Bridge', koDesc:'화려한 조명 쇼가 바다 위에 비치는 부산 최고의 야경 드라이브 명소' },
-    { cat:'busan', img:'kplace_all.jpg', pos:'60% 50%', ko:'경주 불국사', rom:'bulguksa', en:'Bulguksa Temple', koDesc:'신라 천 년의 불교 건축미와 단풍이 아름다운 유네스코 세계유산' },
+    { cat:'busan', img:'kplace_seoul_night_all.jpg', pos:'60% 0%', ko:'해운대 해수욕장', rom:'haeundae', en:'Haeundae Beach', koDesc:'에메랄드빛 바다와 초고층 해변 도시 풍경이 어우러진 부산 대표 해변' },
+    { cat:'busan', img:'kplace_seoul_night_all.jpg', pos:'80% 0%', ko:'감천문화마을', rom:'gamcheon munhwa maeul', en:'Gamcheon Culture Village', koDesc:'산자락에 알록달록 파스텔 집들이 계단처럼 펼쳐진 예술 마을' },
+    { cat:'busan', img:'kplace_seoul_night_all.jpg', pos:'100% 0%', ko:'광안대교', rom:'gwangandaegyo', en:'Gwangan Bridge', koDesc:'화려한 조명 쇼가 바다 위에 비치는 부산 최고의 야경 드라이브 명소' },
+    { cat:'busan', img:'kplace_seoul_night_all.jpg', pos:'60% 20%', ko:'경주 불국사', rom:'bulguksa', en:'Bulguksa Temple', koDesc:'신라 천 년의 불교 건축미와 단풍이 아름다운 유네스코 세계유산' },
     // 제주·전주·강원·수원 (5)
-    { cat:'region', img:'kplace_all.jpg', pos:'80% 50%', ko:'제주 성산일출봉', rom:'seongsan ilchulbong', en:'Seongsan Ilchulbong', koDesc:'바다 위로 솟은 거대한 분화구와 일출 절경이 압도적인 제주 명소' },
-    { cat:'region', img:'kplace_all.jpg', pos:'100% 50%', ko:'제주 우도', rom:'udo', en:'Udo Island', koDesc:'투명한 에메랄드 바다와 하얀 산호 해변, 땅콩 아이스크림으로 유명한 섬' },
-    { cat:'region', img:'kplace_all.jpg', pos:'60% 100%', ko:'전주 한옥마을', rom:'jeonju hanok maeul', en:'Jeonju Hanok Village', koDesc:'700여 채의 한옥과 비빔밥·전통찻집이 어우러진 한국 전통 맛의 고장' },
-    { cat:'region', img:'kplace_all.jpg', pos:'80% 100%', ko:'설악산 국립공원', rom:'seoraksan', en:'Seoraksan National Park', koDesc:'웅장한 기암괴석과 화려한 가을 단풍으로 세계인이 찾는 한국 명산' },
-    { cat:'region', img:'kplace_all.jpg', pos:'100% 100%', ko:'수원화성', rom:'suwon hwaseong', en:'Suwon Hwaseong Fortress', koDesc:'조선 후기 과학적 축성 기술과 은은한 야경이 멋진 유네스코 세계유산' },
+    { cat:'region', img:'kplace_seoul_night_all.jpg', pos:'80% 20%', ko:'제주 성산일출봉', rom:'seongsan ilchulbong', en:'Seongsan Ilchulbong', koDesc:'바다 위로 솟은 거대한 분화구와 일출 절경이 압도적인 제주 명소' },
+    { cat:'region', img:'kplace_seoul_night_all.jpg', pos:'100% 20%', ko:'제주 우도', rom:'udo', en:'Udo Island', koDesc:'투명한 에메랄드 바다와 하얀 산호 해변, 땅콩 아이스크림으로 유명한 섬' },
+    { cat:'region', img:'kplace_seoul_night_all.jpg', pos:'60% 40%', ko:'전주 한옥마을', rom:'jeonju hanok maeul', en:'Jeonju Hanok Village', koDesc:'700여 채의 한옥과 비빔밥·전통찻집이 어우러진 한국 전통 맛의 고장' },
+    { cat:'region', img:'kplace_seoul_night_all.jpg', pos:'80% 40%', ko:'설악산 국립공원', rom:'seoraksan', en:'Seoraksan National Park', koDesc:'웅장한 기암괴석과 화려한 가을 단풍으로 세계인이 찾는 한국 명산' },
+    { cat:'region', img:'kplace_seoul_night_all.jpg', pos:'100% 40%', ko:'수원화성', rom:'suwon hwaseong', en:'Suwon Hwaseong Fortress', koDesc:'조선 후기 과학적 축성 기술과 은은한 야경이 멋진 유네스코 세계유산' },
     // 안동 · 유네스코 유산 (9)
     { cat:'andong', img:'kplace_heritage_nature.jpg', pos:'0% 0%', ko:'안동 하회마을', rom:'andong hahoe maeul', en:'Andong Hahoe Folk Village', koDesc:'낙동강이 S자로 감싸 흐르는 600년 전통의 유네스코 세계유산 한옥 마을' },
     { cat:'andong', img:'kplace_heritage_nature.jpg', pos:'20% 0%', ko:'부용대', rom:'buyongdae', en:'Buyongdae Cliff', koDesc:'낙동강과 하회마을 전체가 한눈에 펼쳐지는 안동 최고의 절벽 전망대' },
@@ -3980,15 +4305,15 @@
     { cat:'region', img:'kplace_heritage_nature.jpg', pos:'80% 100%', ko:'강릉 정동진 해변', rom:'jeongdongjin', en:'Jeongdongjin Beach', koDesc:'동해 수평선 위로 떠오르는 황금빛 일출과 기차역으로 사랑받는 해변' },
     { cat:'region', img:'kplace_heritage_nature.jpg', pos:'100% 100%', ko:'순천만 습지', rom:'suncheonman', en:'Suncheonman Bay Wetland', koDesc:'끝없이 펼쳐진 황금빛 갈대밭과 S자 물길의 일몰이 압권인 세계 자연습지' },
     // 무료 불빛쇼 · 서울 핫플 (9)
-    { cat:'hot', img:'kplace_night_hot.jpg', pos:'60% 0%', ko:'코엑스 별마당 도서관', rom:'kosekseu byeoldang doseogwan', en:'Starfield Library COEX (FREE)', koDesc:'입장 무료 — 13m 높이의 거대한 황금빛 책장이 아트리움을 가득 채운 코엑스 별마당 도서관, 서울 대표 무료 인증샷 명소' },
-    { cat:'hot', img:'kplace_night_hot.jpg', pos:'80% 0%', ko:'DDP 서울라이트 (무료 불빛쇼)', rom:'DDP seoul raiteu', en:'DDP Seoul Light (FREE Light Show)', koDesc:'무료 불빛쇼 — 매년 가을·겨울 동대문 DDP의 은빛 곡면 건물 전체를 화려한 미디어파사드 조명이 물들이는 서울 대표 무료 야간 쇼' },
-    { cat:'hot', img:'kplace_night_hot.jpg', pos:'100% 0%', ko:'청계천 서울빛초롱 (무료 등불쇼)', rom:'cheonggyecheon seoul bitchorong', en:'Cheonggyecheon Seoul Lantern Festival (FREE)', koDesc:'무료 등불쇼 — 청계천 물길을 따라 색색의 전통 한지 등불이 밤새 반짝이는 서울 대표 무료 겨울 야경' },
-    { cat:'hot', img:'kplace_night_hot.jpg', pos:'60% 50%', ko:'광장시장 먹거리 골목', rom:'gwangjang sijang meokgeori golmok', en:'Gwangjang Market Food Alley', koDesc:'구경만 해도 무료 — 빈대떡·칼국수·마약김밥 등 100년 전통 길거리 음식이 쏟아지는 서울 최고의 활기 넘치는 야시장 골목' },
-    { cat:'hot', img:'kplace_night_hot.jpg', pos:'80% 50%', ko:'익선동 한옥거리', rom:'ikseondong hanok geori', en:'Ikseon-dong Hanok Village', koDesc:'무료 산책 — 전통 기와집 골목을 따라 아기자기한 카페와 소품샵, 은은한 조명이 이어지는 종로의 낭만적인 한옥 골목' },
-    { cat:'hot', img:'kplace_night_hot.jpg', pos:'100% 50%', ko:'국립중앙박물관 (무료 관람)', rom:'guknip jungang bangmulgwan', en:'National Museum of Korea (FREE)', koDesc:'무료 관람 — 상설전시실은 물론 거울 못에 비친 남산 서울타워와 황금빛 노을까지 무료로 즐기는 대한민국 대표 박물관' },
-    { cat:'hot', img:'kplace_night_hot.jpg', pos:'60% 100%', ko:'더현대 서울 사운즈포레스트', rom:'deo hyeondae seoul saunjeu poreseuteu', en:'The Hyundai Seoul Sounds Forest', koDesc:'무료 개방 — 백화점 한가운데 실제 나무 숲과 거대한 유리 천장이 펼쳐진 실내 정원, 여의도 최고의 무료 핫플레이스' },
-    { cat:'hot', img:'kplace_night_hot.jpg', pos:'80% 100%', ko:'서울식물원 온실', rom:'seoul singmulwon onsil', en:'Seoul Botanic Park Greenhouse', koDesc:'거대한 반원형 유리 돔 온실과 호수 정원이 황혼 무렵 황금빛으로 빛나는 서울 서남권 대표 생태 명소' },
-    { cat:'hot', img:'kplace_night_hot.jpg', pos:'100% 100%', ko:'인천 송도 센트럴파크 야경', rom:'incheon songdo senteureol pakeu', en:'Songdo Central Park Night View', koDesc:'무료 야경 산책 — 고층 마천루와 전통 한옥 정자가 물길에 반사되는 송도 국제도시의 현대적인 무료 야간 명소' },
+    { cat:'hot', img:'kplace_seoul_night_all.jpg', pos:'60% 60%', ko:'코엑스 별마당 도서관', rom:'kosekseu byeoldang doseogwan', en:'Starfield Library COEX (FREE)', koDesc:'입장 무료 — 13m 높이의 거대한 황금빛 책장이 아트리움을 가득 채운 코엑스 별마당 도서관, 서울 대표 무료 인증샷 명소' },
+    { cat:'hot', img:'kplace_seoul_night_all.jpg', pos:'80% 60%', ko:'DDP 서울라이트 (무료 불빛쇼)', rom:'DDP seoul raiteu', en:'DDP Seoul Light (FREE Light Show)', koDesc:'무료 불빛쇼 — 매년 가을·겨울 동대문 DDP의 은빛 곡면 건물 전체를 화려한 미디어파사드 조명이 물들이는 서울 대표 무료 야간 쇼' },
+    { cat:'hot', img:'kplace_seoul_night_all.jpg', pos:'100% 60%', ko:'청계천 서울빛초롱 (무료 등불쇼)', rom:'cheonggyecheon seoul bitchorong', en:'Cheonggyecheon Seoul Lantern Festival (FREE)', koDesc:'무료 등불쇼 — 청계천 물길을 따라 색색의 전통 한지 등불이 밤새 반짝이는 서울 대표 무료 겨울 야경' },
+    { cat:'hot', img:'kplace_seoul_night_all.jpg', pos:'60% 80%', ko:'광장시장 먹거리 골목', rom:'gwangjang sijang meokgeori golmok', en:'Gwangjang Market Food Alley', koDesc:'구경만 해도 무료 — 빈대떡·칼국수·마약김밥 등 100년 전통 길거리 음식이 쏟아지는 서울 최고의 활기 넘치는 야시장 골목' },
+    { cat:'hot', img:'kplace_seoul_night_all.jpg', pos:'80% 80%', ko:'익선동 한옥거리', rom:'ikseondong hanok geori', en:'Ikseon-dong Hanok Village', koDesc:'무료 산책 — 전통 기와집 골목을 따라 아기자기한 카페와 소품샵, 은은한 조명이 이어지는 종로의 낭만적인 한옥 골목' },
+    { cat:'hot', img:'kplace_seoul_night_all.jpg', pos:'100% 80%', ko:'국립중앙박물관 (무료 관람)', rom:'guknip jungang bangmulgwan', en:'National Museum of Korea (FREE)', koDesc:'무료 관람 — 상설전시실은 물론 거울 못에 비친 남산 서울타워와 황금빛 노을까지 무료로 즐기는 대한민국 대표 박물관' },
+    { cat:'hot', img:'kplace_seoul_night_all.jpg', pos:'60% 100%', ko:'더현대 서울 사운즈포레스트', rom:'deo hyeondae seoul saunjeu poreseuteu', en:'The Hyundai Seoul Sounds Forest', koDesc:'무료 개방 — 백화점 한가운데 실제 나무 숲과 거대한 유리 천장이 펼쳐진 실내 정원, 여의도 최고의 무료 핫플레이스' },
+    { cat:'hot', img:'kplace_seoul_night_all.jpg', pos:'80% 100%', ko:'서울식물원 온실', rom:'seoul singmulwon onsil', en:'Seoul Botanic Park Greenhouse', koDesc:'거대한 반원형 유리 돔 온실과 호수 정원이 황혼 무렵 황금빛으로 빛나는 서울 서남권 대표 생태 명소' },
+    { cat:'hot', img:'kplace_seoul_night_all.jpg', pos:'100% 100%', ko:'인천 송도 센트럴파크 야경', rom:'incheon songdo senteureol pakeu', en:'Songdo Central Park Night View', koDesc:'무료 야경 산책 — 고층 마천루와 전통 한옥 정자가 물길에 반사되는 송도 국제도시의 현대적인 무료 야간 명소' },
     // 민속 · 테마 · 명소 (9)
     { cat:'folk', img:'kplace_folk_theme.jpg', pos:'0% 0%', ko:'용인 한국민속촌', rom:'yongin hanguk minsokchon', en:'Korean Folk Village (Yongin)', koDesc:'그냥 옛날 마을이 아님! 사또·주모 유쾌한 역할극, 줄타기·농악·마상무예 무료 라이브 공연, 한복 체험·전통 주막(파전·막걸리)·사극 촬영지까지 하루 종일 신나는 조선 체험!' },
     { cat:'folk', img:'kplace_folk_theme.jpg', pos:'50% 0%', ko:'용인 에버랜드', rom:'yongin ebeoraendeu', en:'Everland (Yongin)', koDesc:'국내 최대 테마파크 — 세계 최고급 목재 롤러코스터 T 익스프레스, 사계절 꽃축제 정원, 판다·동물원, 밤 불꽃놀이까지 하루가 짧은 용인 대표 놀이공원' },
@@ -4154,9 +4479,8 @@
 
     function bgSizeFor(img) {
       if (img === 'kbeauty_all.jpg') return '600% 600%';
-      if (img === 'kplace_all.jpg') return '600% 300%';
+      if (img === 'kplace_seoul_night_all.jpg') return '600% 600%';
       if (img === 'kplace_heritage_nature.jpg') return '600% 300%';
-      if (img === 'kplace_night_hot.jpg') return '600% 300%';
       if (img === 'kfood_pack_1.jpg' || img === 'kfood_pack_2.jpg' || img === 'kfood_pack_3.jpg') return '600% 600%';
       if (img === 'kfood_pack_4.jpg') return '300% 400%';
       return '300% 300%';
@@ -4199,7 +4523,7 @@
         const i = KFOOD.indexOf(f);
         return `
         <div class="culture-card" style="padding:8px;">
-          <div class="food-thumb" style="background-image:url('${f.img}'); background-size:${bgSizeFor(f.img)}; background-position:${f.pos};"></div>
+          <div class="food-thumb" role="button" tabindex="0" aria-label="${escHtml(L(f.ko + ' 사진 크게 보기', (f.en || f.ko) + ' — zoom photo'))}" style="background-image:url('${f.img}'); background-size:${bgSizeFor(f.img)}; background-position:${f.pos};"></div>
           <div class="culture-name" style="font-size:17px;">${escHtml(f.ko)}</div>
           <div class="culture-rom" style="font-size:11px;">${escHtml(appLang === 'ko' ? (f.en || '') : trEn(f.en || f.ko))} · [${escHtml(f.rom)}]</div>
           <div class="culture-desc" style="font-size:12px;">${escHtml(kfoodDescOf(f))}</div>
@@ -4240,7 +4564,7 @@
         const i = KBEAUTY.indexOf(f);
         return `
       <div class="culture-card" style="padding:8px;">
-        <div class="food-thumb" style="background-image:url('${f.img}'); background-size:${bgSizeFor(f.img)}; background-position:${f.pos};"></div>
+        <div class="food-thumb" role="button" tabindex="0" aria-label="${escHtml(L(f.ko + ' 사진 크게 보기', (f.en || f.ko) + ' — zoom photo'))}" style="background-image:url('${f.img}'); background-size:${bgSizeFor(f.img)}; background-position:${f.pos};"></div>
         <div class="culture-name" style="font-size:15.5px;">${escHtml(f.ko)}</div>
         <div class="culture-rom" style="font-size:11px;">${escHtml(appLang === 'ko' ? (f.en || '') : trEn(f.en || f.ko))} · [${escHtml(f.rom)}]</div>
         <div class="culture-desc" style="font-size:12px;">${escHtml(beautyDescOf(f))}</div>
@@ -4315,7 +4639,7 @@
         return `
           <div style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:8px; max-width:100%; min-width:0; overflow:hidden; box-sizing:border-box;">
             <div style="display:flex; gap:10px; align-items:flex-start; min-width:0; max-width:100%;">
-              <div class="food-thumb" style="width:74px; height:74px; flex-shrink:0; margin-bottom:0; background-image:url('${img}'); background-size:${bgSizeFor(img)}; background-position:${pos};"></div>
+              <div class="food-thumb" role="button" tabindex="0" aria-label="${escHtml(L(it.ko + ' 사진 크게 보기', (it.en || it.ko) + ' — zoom photo'))}" data-zoom-title="${escHtml(it.ko)}" data-zoom-sub="${escHtml(it.en)}" style="width:74px; height:74px; flex-shrink:0; margin-bottom:0; background-image:url('${img}'); background-size:${bgSizeFor(img)}; background-position:${pos};"></div>
               <div style="min-width:0; flex:1; overflow:hidden;">
                 <div style="font-size:11px; color:var(--accent); font-weight:700; overflow-wrap:anywhere; word-break:break-word;">${escHtml(catLabel)}</div>
                 <div style="font-size:15.5px; font-weight:800; overflow-wrap:anywhere; word-break:break-word;">${escHtml(it.ko)}</div>
@@ -4359,7 +4683,7 @@
         const name2 = appLang === 'ko' ? p.en : trEn(p.en || p.ko);
         return `
           <div class="culture-card" style="padding:8px;">
-            <div class="food-thumb" style="background-image:url('${p.img}'); background-size:${bgSizeFor(p.img)}; background-position:${p.pos};"></div>
+            <div class="food-thumb" role="button" tabindex="0" aria-label="${escHtml(L(p.ko + ' 사진 크게 보기', (p.en || p.ko) + ' — zoom photo'))}" style="background-image:url('${p.img}'); background-size:${bgSizeFor(p.img)}; background-position:${p.pos};"></div>
             <div class="culture-name" style="font-size:15.5px;">${escHtml(p.ko)}</div>
             <div class="culture-rom" style="font-size:11px;">${escHtml(name2)} · [${escHtml(p.rom)}]</div>
             <div class="culture-desc" style="font-size:12px;">${escHtml(desc)}</div>
@@ -4383,6 +4707,33 @@
       });
     });
     renderPlacesGrid('all');
+    const PLACE_PANO_TTS = [
+      { ko: '롯데월드타워 서울스카이 123층 야간 전경. 유료 전망대에서 한강과 석촌호수, 강남 스카이라인까지 온통 불빛으로 빛나는 서울 야경을 내려다볼 수 있어요. 일몰 삼십 분 전에 입장하는 것을 추천해요.' },
+      { ko: '남산서울타워 야간 서울 전경. 전망대는 유료이지만 야외 전망 데크와 팔각정은 무료예요. 해질녘부터 밤까지 서울 도심과 한강의 야경을 사방으로 감상할 수 있어요.' },
+      { ko: '한국의 겨울 설원, 대관령과 덕유산, 한라산. 십이월부터 이월까지 겨울에 추천해요. 눈꽃 상고대와 끝없이 펼쳐진 순백의 설원, 사계절이 뚜렷한 한국의 겨울 왕국 풍경이에요.' },
+      { ko: '한강 유람선 드론 야경 뷰. 밤 한강 위를 가르는 유람선과 황금빛 물결, 반짝이는 교량과 서울 스카이라인을 하늘에서 내려다본 드론 파노라마예요. 유료 탑승이며 여의도와 잠실 선착장에서 탈 수 있어요.' },
+      { ko: '여의도 봄꽃 축제, 벚꽃 무료 축제. 축제 기간은 보통 매년 사월 초인데, 이천이십육년 공식 일정은 사월 삼일 금요일부터 사월 칠일 화요일까지, 오전 열한 시 반부터 밤 아홉 시 반까지예요. 여의서로 국회 뒤편을 분홍빛으로 수놓는 무료 벚꽃 터널과 밤 조명, 거리 공연을 즐길 수 있어요. 개화 시기에 따라 매년 변동돼요.' },
+      { ko: '한강 불빛 공연 드론 라이트 쇼, 무료 관람이에요. 천이백에서 이천 대의 드론이 여의도와 뚝섬, 잠실한강공원 밤하늘을 수놓아요. 상반기 사월에서 유월, 이천이십육년에는 사월 십일부터 유월 오일까지 다섯 회, 하반기 구월에서 시월, 이천이십육년에는 구월 십이일부터 시월 삼십일일까지 세 회, 보통 밤 여덟 시 반에서 여덟 시 사십오 분까지 공연해요. 우천이나 강풍 시 지연되거나 취소될 수 있어요.' },
+      { ko: '한강 잔디밭 피크닉, 라면과 치킨 배달. 수백 개의 돗자리와 텐트 아래 삼삼오오 모여 즐기는 한강 라면과 배달 치킨이에요. 반포대교 무지개 분수와 롯데월드타워, 강남 스카이라인 야경을 함께 만끽하는 서울만의 살아 있는 밤 문화예요.' },
+    ];
+    document.querySelectorAll('#placePanoShowcase [data-pano-ko]').forEach(b => {
+      b.addEventListener('click', () => speakForeignText(PLACE_PANO_TTS[+b.dataset.panoKo].ko, 'ko'));
+    });
+    document.querySelectorAll('#placePanoShowcase [data-pano-tr]').forEach(b => {
+      b.addEventListener('click', () => {
+        const card = b.closest('.pano-card');
+        if (!card) return;
+        const pick = sel => {
+          const el = card.querySelector(sel);
+          if (!el) return '';
+          const en = el.dataset.en || el.textContent;
+          return appLang === 'ko' ? en : trEn(en);
+        };
+        const text = [pick('.pano-when'), pick('.pano-info')].filter(Boolean).join(' ');
+        if (!text) return;
+        speakForeignText(text, appLang === 'ko' ? 'en' : appLang);
+      });
+    });
 
     function renderChampionsGrid() {
       const secLang = appLang === 'ko' ? 'en' : appLang;
@@ -4590,6 +4941,22 @@
           { ko:'퍼스널 컬러 진단받고 싶어요', rom:'peoseoneol keolleo jindanbatgo sipeoyo', en:"I'd like a personal color analysis." },
           { ko:'제 피부톤에 맞는 색 추천해 주세요', rom:'je pibutone manneun saek chucheonhae juseyo', en:'Please recommend shades for my skin tone.' }
         ]
+      },
+      {
+        cat:'hangang', icon:'🍜', bg:'#eaf6ff', border:'#b6d9f5', accent:'#145d9c',
+        badge:'🛵 한강 필수 체험 · 배달존 피크닉',
+        ko:'한강 라면 · 잔디밭 배달 피크닉', en:'Hangang Ramyeon & Park Delivery Zones',
+        summary:"한국에서만 맛볼 수 있는 한강 편의점 즉석 라면 기계와, 공원 잔디밭·돗자리까지 치킨·떡볶이를 바로 받아 먹는 마법 같은 '배달존' 체험!",
+        enSummary:'A true Korean bucket-list experience: cook instant ramyeon right by the Han River with induction machines, and order crispy fried chicken or tteokbokki delivered straight to your picnic mat at designated "Delivery Zones"!',
+        points:[
+          ['즉석 한강 라면 기계', '편의점에서 용기라면·계란·치즈를 골라 바코드 찍고 기계에 올리면 4분 만에 따끈한 한강 라면 완성 (반포·여의도·뚝섬 인기)'],
+          ['한강 배달존 시스템', "배달 앱에서 '한강공원 배달존'을 찍으면 치킨·피자·떡볶이가 강변 픽업존까지 도착! 돗자리·텐트 빌려 야경 보며 먹기 최고"],
+          ['외국인 이용 꿀팁', '돗자리·라면은 현장 카드/현금 간편 결제 OK! 배달 앱은 한국 전화번호가 필요할 수 있으니 숙소·친구 도움이나 현장 배달 안내판을 활용해 보세요']
+        ],
+        phrases:[
+          { ko:'한강 라면 기계가 어디 있어요?', rom:'hangang ramyeon gigye-ga eodi isseoyo?', en:'Where is the Hangang ramyeon machine?' },
+          { ko:'여기 배달존 위치가 어디예요?', rom:'yeogi baedaljon wichiga eodiyeyo?', en:'Where is the delivery zone pickup spot here?' }
+        ]
       }
     ];
 
@@ -4623,7 +4990,11 @@
             <button type="button" class="chip klife-speak-btn" data-ko="${escHtml(p.ko)}" style="white-space:nowrap; flex-shrink:0; font-size:11.5px; padding:5px 8px; background:${item.accent}; color:#fff; border-color:${item.accent};">${L('🔊 듣기', '🔊 Listen')}</button>
           </div>`;
         }).join('');
+        const lifePanoThumb = item.cat === 'hangang'
+          ? `<div class="pano-photo pano-6 life-card-photo" role="button" tabindex="0" aria-label="${escHtml(L('한강 잔디밭 피크닉 · 라면 & 치킨 배달 사진 크게 보기', 'View Hangang lawn picnic photo larger'))}" data-zoom-title="${escHtml(ko ? '🍜 한강 잔디밭 피크닉 · 라면 & 치킨 배달' : 'Hangang Lawn Picnic · Ramyeon & Chicken Delivery')}" data-zoom-sub="${escHtml(ko ? 'Hangang Lawn Picnic · Ramyeon & Chicken Delivery' : '🍜 한강 잔디밭 피크닉 · 라면 & 치킨 배달')}"></div>`
+          : '';
         return `<div style="background:${item.bg}; border:1.5px solid ${item.border}; border-radius:16px; padding:13px;">
+          ${lifePanoThumb}
           <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
             <div>
               <div style="font-size:16px; font-weight:900; color:#181818;">${item.icon} ${escHtml(title)}</div>
@@ -4998,7 +5369,7 @@
           const posts = data.posts || [];
           $(gridId).innerHTML = posts.map(p => `
             <div class="culture-card" style="padding:8px; border-color:var(--accent);">
-              ${p.image ? `<img src="${p.image}" alt="${escHtml(p.title)}" style="width:100%; aspect-ratio:1/1; object-fit:cover; border-radius:10px;">` : ''}
+              ${p.image ? `<img src="${p.image}" alt="${escHtml(p.title)}" role="button" tabindex="0" aria-label="${escHtml(p.title)} — ${escHtml(L('사진 크게 보기', 'zoom photo'))}" data-zoom-title="${escHtml(p.title)}" data-zoom-sub="${escHtml(p.desc)}" style="width:100%; aspect-ratio:1/1; object-fit:cover; border-radius:10px;">` : ''}
               <div class="culture-name" style="font-size:17px;">${escHtml(p.title)}</div>
               <div class="culture-desc" style="font-size:12.5px;">${escHtml(p.desc)}</div>
               <div class="speak-row" style="margin-top:auto; gap:4px;">
@@ -5056,6 +5427,336 @@
     setupUpload('food', 'toggleFoodUploadBtn', 'foodUploadBox', 'foodPostTitle', 'foodPostDesc', 'foodPostFile', 'foodPostPreviewWrap', 'foodPostPreview', 'foodPostSubmitBtn', 'foodPostStatus', 'foodCommunityGrid');
     setupUpload('beauty', 'toggleBeautyUploadBtn', 'beautyUploadBox', 'beautyPostTitle', 'beautyPostDesc', 'beautyPostFile', 'beautyPostPreviewWrap', 'beautyPostPreview', 'beautyPostSubmitBtn', 'beautyPostStatus', 'beautyCommunityGrid');
   }
+
+  // ===================== 🔍 Universal Photo Zoom Lightbox =====================
+  (function setupPhotoZoom() {
+    const overlay = $('photoZoomOverlay');
+    const stage = $('zoomStage');
+    const frame = $('zoomFrame');
+    const capKo = $('zoomCaptionKo');
+    const capEn = $('zoomCaptionEn');
+    const levelBtn = $('zoomResetBtn');
+    const hintEl = $('zoomHint');
+    const closeBtn = $('zoomCloseBtn');
+    const inBtn = $('zoomInBtn');
+    const outBtn = $('zoomOutBtn');
+    if (!overlay || !stage || !frame) return;
+
+    const Z_MIN = 1, Z_MAX = 4, Z_DBL = 2.2;
+    const ZOOM_SELECTOR = '.food-thumb, .pano-photo, #foodCommunityGrid img, #beautyCommunityGrid img, #foodPostPreview, #beautyPostPreview';
+    let zOpen = false;
+    let zScale = 1, zTx = 0, zTy = 0, zRatio = 1, zFrameW = 0, zFrameH = 0;
+    let zBg = null, zBgImg = null;
+    let zPrevOverflow = '';
+    const zPointers = new Map();
+    let zDrag = null;
+    let zMoved = false;
+    let zDownInside = false;
+    let zPinchStartDist = 1, zPinchStartScale = 1, zPinchStartMid = { x: 0, y: 0 }, zPinchStartTx = 0, zPinchStartTy = 0;
+    let zLastTapT = 0, zLastTapX = 0, zLastTapY = 0;
+
+    function zoomInfoFor(el) {
+      const ds = el.dataset || {};
+      let ko = ds.zoomTitle || '';
+      let sub = ds.zoomSub || '';
+      if (el.classList.contains('pano-photo')) {
+        const card = el.closest('.pano-card');
+        const n = card && card.querySelector('.pano-name');
+        if (!ko && n) ko = n.textContent.trim();
+        if (!sub && card) {
+          const r = card.querySelector('.pano-rom');
+          if (r) {
+            sub = r.textContent.trim();
+            const cut = sub.indexOf(' · [');
+            if (cut > 0) sub = sub.slice(0, cut);
+          }
+        }
+        if (!sub) sub = el.dataset.enTitle || '';
+      } else if (el.tagName === 'IMG') {
+        const card = el.closest('.culture-card');
+        if (!ko && card) { const n = card.querySelector('.culture-name'); if (n) ko = n.textContent.trim(); }
+        if (!sub && card) { const d = card.querySelector('.culture-desc'); if (d) sub = d.textContent.trim(); }
+        if (!ko) ko = el.getAttribute('alt') || '';
+      } else if (!ko) {
+        const card = el.closest('.culture-card');
+        if (card) {
+          const n = card.querySelector('.culture-name');
+          if (n) ko = n.textContent.trim();
+          if (!sub) {
+            const r = card.querySelector('.culture-rom');
+            if (r) {
+              sub = r.textContent.trim();
+              const cut = sub.indexOf(' · [');
+              if (cut > 0) sub = sub.slice(0, cut);
+            }
+          }
+        }
+        if (!ko) ko = el.getAttribute('aria-label') || '';
+      }
+      return { ko: ko.trim(), sub: sub.trim() };
+    }
+
+    function zClamp() {
+      if (zScale <= 1.001) { zScale = 1; zTx = 0; zTy = 0; return; }
+      const maxTx = Math.max(0, zFrameW * (zScale - 1) / 2);
+      const maxTy = Math.max(0, zFrameH * (zScale - 1) / 2);
+      zTx = Math.max(-maxTx, Math.min(maxTx, zTx));
+      zTy = Math.max(-maxTy, Math.min(maxTy, zTy));
+    }
+    function zApply() {
+      zClamp();
+      frame.style.transform = 'translate(' + zTx.toFixed(1) + 'px,' + zTy.toFixed(1) + 'px) scale(' + zScale.toFixed(3) + ')';
+      levelBtn.textContent = zScale.toFixed(1) + '×';
+    }
+    function zZoomAt(next, fx, fy) {
+      next = Math.max(Z_MIN, Math.min(Z_MAX, next));
+      const sr = stage.getBoundingClientRect();
+      const cx = sr.left + sr.width / 2, cy = sr.top + sr.height / 2;
+      if (fx == null || fy == null) { fx = cx; fy = cy; }
+      const px = (fx - cx - zTx) / zScale;
+      const py = (fy - cy - zTy) / zScale;
+      zScale = next;
+      if (zScale <= 1.001) { zScale = 1; zTx = 0; zTy = 0; }
+      else { zTx = fx - cx - px * zScale; zTy = fy - cy - py * zScale; }
+      zApply();
+    }
+    function zFit() {
+      if (!zOpen) return;
+      const sr = stage.getBoundingClientRect();
+      const availW = Math.max(40, Math.min(sr.width - 12, 940));
+      const availH = Math.max(40, Math.min(sr.height - 50, 700));
+      let w, h;
+      if (availW / availH > zRatio) { h = availH; w = h * zRatio; }
+      else { w = availW; h = w / zRatio; }
+      zFrameW = Math.max(40, Math.round(w));
+      zFrameH = Math.max(40, Math.round(h));
+      frame.style.width = zFrameW + 'px';
+      frame.style.height = zFrameH + 'px';
+      if (zBg && zBgImg) {
+        const iw = zFrameW * zBg.bw / 100;
+        const ih = zFrameH * zBg.bh / 100;
+        zBgImg.style.width = iw.toFixed(1) + 'px';
+        zBgImg.style.height = ih.toFixed(1) + 'px';
+        zBgImg.style.left = ((zFrameW - iw) * zBg.px / 100).toFixed(1) + 'px';
+        zBgImg.style.top = ((zFrameH - ih) * zBg.py / 100).toFixed(1) + 'px';
+      }
+      zApply();
+    }
+    function openZoom(el) {
+      const info = zoomInfoFor(el);
+      capKo.textContent = info.ko || '';
+      const subTxt = info.sub.length > 110 ? info.sub.slice(0, 108) + '…' : info.sub;
+      capEn.textContent = subTxt;
+      capEn.style.display = subTxt ? '' : 'none';
+      hintEl.textContent = L('두 손가락으로 확대 · 두 번 탭하면 2.2× · 바깥을 탭하면 닫기', 'Pinch to zoom · double-tap 2.2× · tap outside to close');
+      closeBtn.setAttribute('aria-label', L('닫기', 'Close'));
+      levelBtn.setAttribute('aria-label', L('원래 크기로 보기', 'Reset zoom'));
+      inBtn.setAttribute('aria-label', L('확대', 'Zoom in'));
+      outBtn.setAttribute('aria-label', L('축소', 'Zoom out'));
+      frame.innerHTML = '';
+      frame.removeAttribute('style');
+      zBg = null; zBgImg = null;
+      frame.setAttribute('role', 'img');
+      frame.setAttribute('aria-label', [info.ko, info.sub].filter(Boolean).join(' · ') || L('사진 크게 보기', 'Zoomed photo'));
+      const loading = document.createElement('div');
+      loading.className = 'zoom-loading';
+      loading.textContent = L('사진 불러오는 중…', 'Loading photo…');
+      frame.appendChild(loading);
+      if (el.tagName === 'IMG') {
+        const im = document.createElement('img');
+        im.className = 'zoom-fit';
+        im.onload = () => { loading.remove(); };
+        im.onerror = () => { loading.textContent = L('사진을 불러오지 못했어요', 'Could not load photo'); };
+        im.src = el.currentSrc || el.src;
+        im.alt = info.ko || '';
+        im.draggable = false;
+        frame.appendChild(im);
+        zRatio = (el.naturalWidth && el.naturalHeight) ? (el.naturalWidth / el.naturalHeight) : ((el.clientWidth / el.clientHeight) || 1);
+      } else {
+        const cs = getComputedStyle(el);
+        zRatio = (el.clientWidth && el.clientHeight) ? (el.clientWidth / el.clientHeight) : 1;
+        const m = /url\(["']?(.*?)["']?\)/.exec(cs.backgroundImage || '');
+        const sz = (cs.backgroundSize || '').split(' ');
+        const ps = (cs.backgroundPosition || '').split(' ');
+        const bw = parseFloat(sz[0]);
+        const bh = parseFloat(sz[1] != null ? sz[1] : sz[0]);
+        const pxp = parseFloat(ps[0]);
+        const pyp = parseFloat(ps[1] != null ? ps[1] : ps[0]);
+        if (m && m[1] && isFinite(bw) && isFinite(bh) && isFinite(pxp) && isFinite(pyp)) {
+          // Render ONLY this sprite cell: an <img> of the whole sheet scaled to the frame's
+          // background-size, offset exactly like background-position, clipped by the frame.
+          zBg = { bw: bw, bh: bh, px: pxp, py: pyp };
+          const im = document.createElement('img');
+          im.className = 'zoom-sprite';
+          im.alt = '';
+          im.draggable = false;
+          im.onload = () => { loading.remove(); };
+          im.onerror = () => { loading.textContent = L('사진을 불러오지 못했어요', 'Could not load photo'); };
+          im.src = m[1];
+          zBgImg = im;
+          frame.appendChild(im);
+        } else {
+          frame.style.backgroundImage = cs.backgroundImage;
+          frame.style.backgroundSize = cs.backgroundSize;
+          frame.style.backgroundPosition = cs.backgroundPosition;
+          frame.style.backgroundRepeat = 'no-repeat';
+          loading.remove();
+        }
+      }
+      zScale = 1; zTx = 0; zTy = 0;
+      zOpen = true;
+      zLastTapT = 0;
+      zPointers.clear(); zDrag = null;
+      zPrevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      overlay.classList.add('open');
+      overlay.setAttribute('aria-hidden', 'false');
+      zFit();
+    }
+    function closeZoom() {
+      if (!zOpen) return;
+      zOpen = false;
+      zPointers.clear(); zDrag = null;
+      overlay.classList.remove('open');
+      overlay.setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = zPrevOverflow || '';
+      frame.innerHTML = '';
+      frame.removeAttribute('style');
+    }
+    function zStep(dir) {
+      if (dir > 0) {
+        const next = zScale < 1.05 ? 2 : Math.min(Z_MAX, Math.floor(zScale + 1.001));
+        zZoomAt(next <= zScale ? Z_MAX : next);
+      } else {
+        const next = zScale > 1.05 ? Math.max(Z_MIN, Math.ceil(zScale - 1.001)) : Z_MIN;
+        zZoomAt(next);
+      }
+    }
+    function stageCenter() {
+      const sr = stage.getBoundingClientRect();
+      return { cx: sr.left + sr.width / 2, cy: sr.top + sr.height / 2 };
+    }
+
+    inBtn.addEventListener('click', (e) => { e.stopPropagation(); zStep(1); });
+    outBtn.addEventListener('click', (e) => { e.stopPropagation(); zStep(-1); });
+    levelBtn.addEventListener('click', (e) => { e.stopPropagation(); zZoomAt(1); });
+    closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeZoom(); });
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (!zOpen) return;
+      if (e.cancelable) e.preventDefault();
+      try { stage.setPointerCapture(e.pointerId); } catch {}
+      zPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (zPointers.size === 1) {
+        zMoved = false;
+        zDownInside = !!(e.target && e.target.closest && e.target.closest('.zoom-frame'));
+        zDrag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, tx: zTx, ty: zTy };
+      } else if (zPointers.size === 2) {
+        zDrag = null;
+        zMoved = true;
+        const pts = Array.from(zPointers.values());
+        zPinchStartDist = Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+        zPinchStartScale = zScale;
+        zPinchStartMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        zPinchStartTx = zTx;
+        zPinchStartTy = zTy;
+      }
+    });
+
+    function onZoomPointerMove(e) {
+      if (!zOpen || !zPointers.has(e.pointerId)) return;
+      const p = zPointers.get(e.pointerId);
+      p.x = e.clientX; p.y = e.clientY;
+      if (zPointers.size === 2) {
+        if (e.cancelable) e.preventDefault();
+        const pts = Array.from(zPointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const next = Math.max(Z_MIN, Math.min(Z_MAX, zPinchStartScale * (dist / zPinchStartDist)));
+        const midX = (pts[0].x + pts[1].x) / 2, midY = (pts[0].y + pts[1].y) / 2;
+        const c = stageCenter();
+        const px = (zPinchStartMid.x - c.cx - zPinchStartTx) / zPinchStartScale;
+        const py = (zPinchStartMid.y - c.cy - zPinchStartTy) / zPinchStartScale;
+        zScale = next;
+        if (zScale <= 1.001) { zScale = 1; zTx = 0; zTy = 0; }
+        else { zTx = midX - c.cx - px * zScale; zTy = midY - c.cy - py * zScale; }
+        zApply();
+      } else if (zPointers.size === 1 && zDrag && zDrag.id === e.pointerId) {
+        const dx = e.clientX - zDrag.startX, dy = e.clientY - zDrag.startY;
+        if (Math.hypot(dx, dy) > 6) zMoved = true;
+        if (zScale > 1) {
+          if (e.cancelable) e.preventDefault();
+          zTx = zDrag.tx + dx;
+          zTy = zDrag.ty + dy;
+          zApply();
+        }
+      }
+    }
+    function onZoomPointerUp(e) {
+      if (!zPointers.has(e.pointerId)) return;
+      zPointers.delete(e.pointerId);
+      if (zPointers.size === 1) {
+        const entry = Array.from(zPointers.entries())[0];
+        zDrag = { id: entry[0], startX: entry[1].x, startY: entry[1].y, tx: zTx, ty: zTy };
+        zMoved = true;
+        return;
+      }
+      if (zPointers.size === 0) {
+        const wasTap = !zMoved && e.type === 'pointerup';
+        zDrag = null;
+        if (!wasTap) return;
+        if (!zDownInside) { closeZoom(); return; }
+        const now = performance.now();
+        if (now - zLastTapT < 340 && Math.hypot(e.clientX - zLastTapX, e.clientY - zLastTapY) < 40) {
+          zLastTapT = 0;
+          if (zScale > 1.2) zZoomAt(1, e.clientX, e.clientY);
+          else zZoomAt(Z_DBL, e.clientX, e.clientY);
+        } else {
+          zLastTapT = now; zLastTapX = e.clientX; zLastTapY = e.clientY;
+        }
+      }
+    }
+    window.addEventListener('pointermove', onZoomPointerMove, { passive: false });
+    window.addEventListener('pointerup', onZoomPointerUp);
+    window.addEventListener('pointercancel', onZoomPointerUp);
+
+    stage.addEventListener('wheel', (e) => {
+      if (!zOpen) return;
+      e.preventDefault();
+      const f = Math.exp(-e.deltaY * 0.0016);
+      zZoomAt(zScale * f, e.clientX, e.clientY);
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (!zOpen) return;
+      if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); closeZoom(); }
+      else if (e.key === '+' || e.key === '=') { e.preventDefault(); zStep(1); }
+      else if (e.key === '-' || e.key === '_') { e.preventDefault(); zStep(-1); }
+      else if (e.key === '0') { e.preventDefault(); zZoomAt(1); }
+    });
+    window.addEventListener('resize', () => { if (zOpen) zFit(); });
+    window.addEventListener('orientationchange', () => { if (zOpen) setTimeout(zFit, 150); });
+
+    document.addEventListener('click', (e) => {
+      if (zOpen) return;
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const el = t.closest(ZOOM_SELECTOR);
+      if (!el) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openZoom(el);
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (zOpen) return;
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const el = t.closest(ZOOM_SELECTOR);
+      if (!el) return;
+      e.preventDefault();
+      openZoom(el);
+    });
+  })();
 
   renderChart();
   renderFullChart();
