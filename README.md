@@ -47,6 +47,7 @@ The interface switches between **30 languages** (English is the built-in English
 | **K-Places** | **63** + **7 panoramas** | Royal palaces at night (9), **FREE light shows & hot spots** (9 — Starfield Library COEX, DDP Seoul Light, Cheonggyecheon lantern festival, Gwangjang Market, Ikseon-dong, National Museum of Korea and more), **folk, theme & classics** (9 — Korean Folk Village, Everland, Lotte World, Cheomseongdae, Haeinsa, Mungyeong Saejae, Dae Jang Geum Park, Cheonjiyeon Waterfall, Dongpirang Mural Village), Andong · UNESCO heritage (9), Seoul (9), Busan · Gyeongju (6), nationwide coast & nature (12). Also 8 viral 4K/8K videos and official tourism channels. A **7-card 4-season & Seoul night panorama showcase** (`kplace_sky_panoramas.jpg`) adds Lotte World Tower Seoul Sky (123F) night view, Namsan Seoul Tower night view, Korean winter snowfields, Hangang river-cruise drone night view, Yeouido Spring Flower Festival cherry blossoms (2026: Apr 3–7), Hangang Drone Light Show (2026: Apr 10–Jun 5 · Sep 12–Oct 31) and the Hangang lawn picnic (ramyeon & chicken delivery). |
 | **Korea Experiences** | **6** | Same-day medical care, express glasses, skin/aesthetic care, hair salon service, makeup & personal color, and **Hangang ramyeon & park delivery-zone picnic** — each with tips and useful Korean phrases. |
 | **Korea on the World Stage** | **15 fields · 50 videos** | `✨ 세계 속 한국 (15)` / `Korea on the World Stage (15)` (renamed from “World-Class Korea”): where Korea shines on the world stage, grouped into 3 parts (great history / sports champions / global K-culture: martial arts · dance · esports), with English captions on every video link. |
+| **⭐ Be a K-Star!** | **6 categories** | `⭐ 나도 K-스타 (6)` / `⭐ Be a K-Star! (6)` creator-video plaza: 6 categories (K-pop Dance · Be a Model · Cool Gadgets · Korean Food · Talent Show · About Korea) with 6 verified official seed videos, posting (+10 tokens), likes (+2 tokens to the creator), reporting (auto-hidden after 3 reports) and a token ranking. `kstar.db` is created automatically in `$DATA_DIR` on first request — no user data is shipped in the repository. On the independent web version every card has an **in-page YouTube embed player** (`youtube-nocookie.com/embed/<11-char id>?autoplay=1`), a direct **`↗ 원본에서 보기` / View original** link to the creator's YouTube or TikTok video, a **`원본 채널 연결`** credit label, and the upload form shows an **official YouTube/TikTok oEmbed preview** (`GET /api/kstar/meta`) that auto-fills empty title/nickname fields. |
 
 Every photo in the app — the 7 panoramas, K-Places 63, K-Food 118, K-Beauty 36 and community posts — opens in a **tap-to-zoom lightbox** (`#photoZoomOverlay`: 1×–4× zoom, pinch / double-tap zoom and drag to pan).
 
@@ -60,42 +61,51 @@ Requirements: Python 3 with `flask` and `requests`. This repository already has 
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install flask requests
+pip install -r requirements.txt
 
-# Keep runtime data (config.json, culture_posts.db, num_labels_*.json) out of the source tree
+# Keep runtime data (config.json, culture_posts.db, kstar.db, num_labels_*.json) out of the source tree
 export DATA_DIR=./data
 mkdir -p "$DATA_DIR"
 ```
 
-`app.py` defines only the JSON API (it has no static route and no `app.run()`); the Pickle mini-app runtime serves `index.html` and the static assets and routes `api/*` to Flask. For local use, save this small wrapper next to `app.py` as `serve.py` — it does not modify `app.py`, and it serves **only** `index.html`, `audio/` and the image files (never `app.py`, `config.json` or `data/`):
-
-```python
-# serve.py — local development wrapper (safe static serving; app.py is untouched)
-from flask import abort, send_from_directory
-from app import app
-
-@app.get("/")
-def home():
-    return send_from_directory(".", "index.html")
-
-@app.get("/<path:path>")
-def asset(path):
-    if path == "index.html":
-        return send_from_directory(".", path)
-    if path.startswith("audio/") and ".." not in path:
-        return send_from_directory(".", path)
-    if "/" not in path and path.lower().endswith((".jpg", ".jpeg", ".png")):
-        return send_from_directory(".", path)
-    abort(404)
-
-if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000)
-```
+`app.py` is one Flask app: it defines the JSON API (including `/api/kstar/*`) **and** the safe static routes used for independent hosting — `GET /` (and `/index.html`) plus a `/<path:filename>` route that serves **only the 9 allow-listed `.jpg` sprite files**. Nothing else (`app.py`, `serve.py`, `*.db`, `config.json`, `.env`, dotfiles, arbitrary paths or traversal attempts) is ever exposed; everything else returns 404. Inside the Pickle mini-app the platform serves `index.html` and the assets itself and routes `api/*` to Flask.
 
 ```bash
+# Local development server (starts Flask on http://127.0.0.1:5000)
 python serve.py
-# open http://127.0.0.1:5000
+
+# Production-style start (the same command Render.com runs)
+gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60
 ```
+
+### Independent web features (Render.com / any Flask host)
+
+The public web release adds capabilities the Pickle mini-app sandbox blocks:
+
+- **⭐ 나도 K-스타 in-page YouTube player** — the `▶ 바로 보기` button on a YouTube card opens a modal that loads `https://www.youtube-nocookie.com/embed/<11-char id>?autoplay=1` (the 11-character id is parsed and validated in the browser; only https youtube.com / youtu.be / shorts links are accepted). Inside the player modal there is a **`↗ 유튜브 원본에서 보기`** button in case the creator disabled embedding.
+- **Original-creator links (no re-hosting)** — every card shows `원본 채널 연결` and a direct `↗ 원본에서 보기` button (`<a href target="_blank" rel="noopener">`) to the original YouTube or TikTok video, so views and credit stay with the creator. Videos are never copied or re-uploaded.
+- **Official YouTube/TikTok oEmbed auto-preview** — pasting a valid link into the upload form calls `GET /api/kstar/meta?url=…`. The server first validates the URL host with the same allow-list as submission, then calls only `https://www.youtube.com/oembed` (with `format=json`) or `https://www.tiktok.com/oembed` with a 4-second timeout and no redirects. It prefills empty **Title** / **Nickname** fields and shows `원본 연결: {author_name} · {provider}`. If oEmbed is unavailable it returns `{ "ok": false }` and the form still works.
+- **Direct YouTube search links for K-Pop** — every curated pick and every iTunes search result has a clickable `▶ YouTube에서 찾기 ↗` link, and typing in the search box shows a `▶ YouTube에서 '…' 검색 ↗` link (the Pickle mini-app caps static links at 100; the independent web has no such limit).
+- **Per-visitor guest identity** — on the public web there is no Pickle proxy `X-User` header, so the browser stores an anonymous guest id in `localStorage` and sends it as `X-Kstar-Guest` (the server prefixes it `guest-`). `X-User` stays authoritative whenever it is present (inside Pickle).
+
+### Deploy on Render.com (free tier · 1-click Blueprint)
+
+This repository ships `render.yaml` and `requirements.txt`, so it deploys on Render.com's **free tier (0 KRW, no credit card required)**:
+
+1. Sign in at https://dashboard.render.com (GitHub login works).
+2. Click **New +** → **Blueprint**, pick the repository `jongbin-k/hangul-learner-k-culture` and apply. Or use **New +** → **Web Service** with:
+   - Runtime: **Python** · Plan: **Free**
+   - Build Command: `pip install -r requirements.txt`
+   - Start Command: `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60`
+   - Environment variables: `PYTHON_VERSION=3.11.9`, `DATA_DIR=/tmp/hangul_data`
+3. Render builds the service and gives you a public URL such as `https://hangul-learner-k-culture.onrender.com`.
+
+**Honest notes about the free tier**
+
+- **Cold start:** a free Web Service sleeps after ~15 minutes without traffic; the first visit afterwards can take ~30–60 seconds to wake up. Reload once if the first request times out.
+- **Ephemeral disk:** `/tmp` (where `DATA_DIR` points) is temporary. `kstar.db` (the 6 official seed videos plus any visitor posts) and community posts reset whenever the service restarts or redeploys; the 6 seed videos are re-created automatically on boot. For permanent posts, attach a Render Disk or use an external database.
+- **No API key included:** the Standard Korean Dictionary needs the user's own free key, entered in the app's 표준사전 field (stored in `$DATA_DIR/config.json`, which is ephemeral on Render). Translation/TTS use keyless Google endpoints and may be rate-limited.
+- **Apple Music 30-second previews** (`preview/apple/us/{trackId}.m4a`) are served by Pickle's hosting only; on Render those `<audio>` previews will not play — use the “Listen on Apple Music” and `▶ YouTube에서 찾기` links instead.
 
 ### Note on audio files (`audio/`)
 
@@ -129,16 +139,19 @@ On the Pickle **view-only link** (`pickle.com/m/...`) the backend does not run, 
 - `GET /api/num_labels` — 30-language number labels
 - `GET /api/kpop_search` — up to 200 released tracks per artist
 - `GET/POST/DELETE /api/culture_posts` — community K-Food / K-Beauty posts (SQLite)
+- `GET /api/kstar/feed`, `POST /api/kstar/submit`, `/api/kstar/like`, `/api/kstar/report`, `GET /api/kstar/meta` — ⭐ 나도 K-스타 creator-video plaza (SQLite `kstar.db`, created on boot with 6 official seed videos) and the official YouTube/TikTok oEmbed preview
 
-Hosting the full Flask app (for example on a small server or PaaS) gives every feature. Remember to set `DATA_DIR` to a writable folder and keep it out of the repository.
+Hosting the full Flask app (for example on Render.com — see the 1-click Blueprint above, or a small server/PaaS) gives every feature, plus the independent-web extras (in-page YouTube embed player, direct original-channel links, K-Pop YouTube search links and per-visitor guest identity). Remember to set `DATA_DIR` to a writable folder and keep it out of the repository.
 
 ### Repository layout
 
 ```
 .
-├── app.py                   # Flask JSON API (11 API paths)
+├── app.py                   # Flask app: JSON API (15 API paths incl. /api/kstar/*) + safe static routes for index.html & the 9 JPGs
 ├── index.html               # Single-file front end (HTML + CSS + JS, 9 tabs, 30 languages)
-├── serve.py                 # Local dev wrapper (safe static serving; app.py untouched)
+├── serve.py                 # Local dev launcher (python serve.py → http://127.0.0.1:5000)
+├── requirements.txt         # flask>=3.0 · requests>=2.31 · gunicorn>=22.0
+├── render.yaml              # Render.com free-tier 1-click Blueprint (build + gunicorn start + DATA_DIR=/tmp/hangul_data)
 ├── kfood_pack_1–4.jpg       # K-Food 118 (AI-generated collage sprite sheets, 6×6 ×3 + 3×3 ×1)
 ├── kbeauty_all.jpg          # K-Beauty 36 (6×6 sprite)
 ├── kplace_seoul_night_all.jpg # K-Places: Seoul · night palaces · Busan/Gyeongju · FREE light shows · coast (merged 6×6 sprite, 1800×1800)
@@ -154,7 +167,7 @@ Hosting the full Flask app (for example on a small server or PaaS) gives every f
 
 There are **9 JPG sprites** in total: `kfood_pack_1–4.jpg`, `kbeauty_all.jpg`, `kplace_seoul_night_all.jpg` (merged from the former `kplace_all.jpg` + `kplace_night_hot.jpg`, 0 photos lost), `kplace_heritage_nature.jpg`, `kplace_folk_theme.jpg` and `kplace_sky_panoramas.jpg`.
 
-`audio/` (71 pre-rendered MP3 clips) is intentionally not included — see “Note on audio files (`audio/`)” above. Runtime files (not shipped, created automatically): `$DATA_DIR/config.json`, `$DATA_DIR/culture_posts.db`, `$DATA_DIR/num_labels_<lang>.json`.
+`audio/` (71 pre-rendered MP3 clips) is intentionally not included — see “Note on audio files (`audio/`)” above. Runtime files (not shipped, created automatically): `$DATA_DIR/config.json`, `$DATA_DIR/culture_posts.db`, `$DATA_DIR/kstar.db` (tables + 6 official seed videos created on first request), `$DATA_DIR/num_labels_<lang>.json`. None of these are ever committed — `.gitignore` excludes `*.db`, `config.json`, `audio/`, `.mini-apps/` and `.env`.
 
 ### Attribution and license
 
@@ -206,6 +219,7 @@ There are **9 JPG sprites** in total: `kfood_pack_1–4.jpg`, `kbeauty_all.jpg`,
 | **K-명소** | **63** + **파노라마 7** | 고궁 야간 개장(9), **무료 불빛쇼·핫플**(9 — 코엑스 별마당 도서관, DDP 서울라이트, 청계천 서울빛초롱, 광장시장, 익선동, 국립중앙박물관 등), **민속·테마·명소**(9 — 용인 한국민속촌, 에버랜드, 롯데월드, 첨성대, 해인사, 문경새재, 대장금파크, 천지연폭포, 동피랑 벽화마을), 안동·유네스코 유산(9), 서울(9), 부산·경주(6), 전국 바다·자연(12) — 고궁 야간 투어, 무료 불빛쇼, 안동 유네스코 유산, 해동용궁사와 바다 명소 포함. 인기 4K·8K 영상 8편과 공식 관광 채널 안내도 포함. 여기에 **한국 사계절·서울 대표 파노라마 7장**(`kplace_sky_panoramas.jpg`)을 더했습니다: 롯데월드타워 서울스카이(123층) 야간, 남산서울타워 야간, 한국의 겨울 설원, 한강 유람선 드론 야경, 여의도 봄꽃축제 벚꽃(2026 4/3~4/7), 한강 드론 라이트 쇼(2026 4/10~6/5 · 9/12~10/31), 한강 잔디밭 라면·치킨 배달 피크닉. |
 | **한국 체험** | **6** | 당일 병원·의료, 초고속 안경, 피부·성형, 미용실 서비스, 화장·퍼스널 컬러, **한강 라면·잔디밭 배달 피크닉** — 팁과 바로 쓰는 한국어 표현. |
 | **세계 속 한국** | **15대 분야 · 영상 50편** | `✨ 세계 속 한국 (15)` / `Korea on the World Stage (15)`(‘세계 1위 한국’에서 이름을 바꿈): 세계 무대에서 빛나는 한국의 15개 분야, 역사·스포츠·K-무예/댄스/e스포츠 3부작으로 묶은 영상 50편(모든 링크에 영어 한 줄 설명). |
+| **⭐ 나도 K-스타** | **6개 카테고리** | `⭐ 나도 K-스타 (6)` 창작 영상 광장: K-팝 춤·나도 모델·신기한 제품·한국 요리·장기자랑·한국 소개 6개 카테고리와 공식 검증 시드 영상 6편, 영상 등록(+10 토큰), 좋아요(+2 토큰), 신고(3회 시 자동 숨김), 토큰 랭킹. `kstar.db`는 첫 요청 때 `$DATA_DIR`에 자동 생성되며 저장소에는 이용자 데이터가 전혀 없습니다. 독립 웹 버전에서는 카드마다 **유튜브 인페이지 임베드 플레이어**(`youtube-nocookie.com/embed/<11자 id>?autoplay=1`), 원본 영상으로 바로 가는 **`↗ 원본에서 보기` 링크**, **`원본 채널 연결`** 표시가 붙고, 등록 폼에는 **공식 YouTube·TikTok oEmbed 미리보기**(`GET /api/kstar/meta`)가 제목·닉네임 빈칸을 자동으로 채워 줍니다. |
 
 앱의 모든 사진(파노라마 7장, K-명소 63, K-푸드 118, K-뷰티 36, 커뮤니티 글 사진)은 눌러서 크게 보는 **사진 확대 라이트박스**(`#photoZoomOverlay`: 1×~4× 확대, 핀치·두 번 탭 확대, 끌어서 이동)로 열립니다.
 
@@ -217,42 +231,51 @@ There are **9 JPG sprites** in total: `kfood_pack_1–4.jpg`, `kbeauty_all.jpg`,
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install flask requests
+pip install -r requirements.txt
 
-# 실행 중 생기는 파일(config.json, culture_posts.db, num_labels_*.json)을 소스 폴더 밖으로
+# 실행 중 생기는 파일(config.json, culture_posts.db, kstar.db, num_labels_*.json)을 소스 폴더 밖으로
 export DATA_DIR=./data
 mkdir -p "$DATA_DIR"
 ```
 
-`app.py`는 JSON API만 정의하고 정적 파일 라우트나 `app.run()`은 들어 있지 않습니다. 피클 미니앱 실행 환경은 `index.html`과 정적 파일을 직접 제공하고 `api/*`만 Flask로 넘깁니다. 로컬에서는 `app.py` 옆에 아래 `serve.py`를 만들어 쓰면 `app.py`를 고치지 않고도 한 주소에서 프런트와 API를 함께 띄울 수 있습니다. 이 래퍼는 `index.html`, `audio/`, 이미지 파일만 제공하고 `app.py`·`config.json`·`data/`는 노출하지 않습니다.
-
-```python
-# serve.py — 로컬 실행용 래퍼 (app.py는 그대로 둡니다)
-from flask import abort, send_from_directory
-from app import app
-
-@app.get("/")
-def home():
-    return send_from_directory(".", "index.html")
-
-@app.get("/<path:path>")
-def asset(path):
-    if path == "index.html":
-        return send_from_directory(".", path)
-    if path.startswith("audio/") and ".." not in path:
-        return send_from_directory(".", path)
-    if "/" not in path and path.lower().endswith((".jpg", ".jpeg", ".png")):
-        return send_from_directory(".", path)
-    abort(404)
-
-if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000)
-```
+`app.py`는 하나의 Flask 앱으로, JSON API(`/api/kstar/*` 포함)와 **독립 호스팅용 안전한 정적 라우트**를 함께 정의합니다. `GET /`(및 `/index.html`)는 `index.html`을, `/<path:filename>`은 **허용 목록에 있는 `.jpg` 스프라이트 9장만** 제공하며 그 밖의 경로(`app.py`, `serve.py`, `*.db`, `config.json`, `.env`, 숨김 파일, 경로 우회 시도)는 모두 404를 돌려줍니다. 피클 미니앱 실행 환경에서는 플랫폼이 `index.html`과 정적 파일을 직접 제공하고 `api/*`만 Flask로 넘깁니다.
 
 ```bash
+# 로컬 개발 서버 (http://127.0.0.1:5000)
 python serve.py
-# 브라우저에서 http://127.0.0.1:5000 열기
+
+# 운영용 실행 (Render.com이 쓰는 명령과 같음)
+gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60
 ```
+
+### 독립 웹(Render.com / Flask 직접 호스팅)에서 좋아지는 점
+
+피클 미니앱 제약(100개 정적 링크 한도, JS로 만든 `<a href>` 차단, 외부 임베드 제한)을 넘어서는 기능입니다:
+
+- **⭐ 나도 K-스타 유튜브 인페이지 플레이어** — YouTube 카드의 `▶ 바로 보기` 버튼을 누르면 모달이 열리고 `https://www.youtube-nocookie.com/embed/<11자 id>?autoplay=1`이 재생됩니다(11자 id는 브라우저에서 형식 검증, https youtube.com·youtu.be·shorts 주소만 허용). 크리에이터가 임베드를 막아 둔 경우를 위해 플레이어 아래에 **`↗ 유튜브 원본에서 보기`** 버튼이 있습니다.
+- **원본 크리에이터 연결(재업로드 없음)** — 모든 카드에 `원본 채널 연결` 표시와 **`↗ 원본에서 보기`** 버튼(`<a href target="_blank" rel="noopener">`)이 있어 원본 YouTube·TikTok 영상으로 바로 연결됩니다. 영상은 복사·재업로드 없이 원본 주소로만 열리므로 조회수와 크레디트가 원본 크리에이터에게 돌아갑니다.
+- **공식 YouTube·TikTok oEmbed 자동 미리보기** — 등록 폼에 유효한 주소를 붙여넣으면 `GET /api/kstar/meta?url=…`이 호출됩니다. 서버는 등록과 같은 허용 호스트 검증을 먼저 통과시킨 뒤에만 공식 `https://www.youtube.com/oembed`(`format=json`) 또는 `https://www.tiktok.com/oembed`를 4초 타임아웃·리다이렉트 금지로 호출합니다. 응답이 오면 빈 **제목**·**닉네임** 칸을 자동으로 채우고 `원본 연결: {author_name} · {provider}`를 표시합니다. oEmbed를 쓸 수 없으면 `{ "ok": false }`로 조용히 돌아오고 등록은 그대로 됩니다.
+- **K-팝 YouTube 직접 검색 링크** — 추천곡 카드와 iTunes 검색 결과마다 `▶ YouTube에서 찾기 ↗` 링크가 생기고, 검색창에 글자를 치면 `▶ YouTube에서 '…' 검색 ↗` 버튼이 나타납니다(피클 앱은 정적 링크 100개 한도가 있지만 독립 웹은 제한이 없습니다).
+- **방문자별 익명 게스트 ID** — 공개 웹에는 피클 프록시의 `X-User` 헤더가 없으므로 브라우저가 `localStorage`에 익명 ID를 저장해 `X-Kstar-Guest`로 보냅니다(서버는 `guest-` 접두사를 붙임). 피클 안처럼 `X-User`가 있으면 언제나 `X-User`가 우선입니다.
+
+### Render.com 무료 배포 (1-클릭 Blueprint)
+
+이 저장소에는 `render.yaml`과 `requirements.txt`가 들어 있어 Render.com **무료 플랜(0원, 신용카드 불필요)**에 그대로 배포할 수 있습니다:
+
+1. https://dashboard.render.com 에 로그인합니다(GitHub 로그인 가능).
+2. **New +** → **Blueprint** → 저장소 `jongbin-k/hangul-learner-k-culture` 선택 → Apply. 또는 **New +** → **Web Service**로 직접 만들 때:
+   - Runtime: **Python** · Plan: **Free**
+   - Build Command: `pip install -r requirements.txt`
+   - Start Command: `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60`
+   - 환경 변수: `PYTHON_VERSION=3.11.9`, `DATA_DIR=/tmp/hangul_data`
+3. 빌드가 끝나면 `https://hangul-learner-k-culture.onrender.com` 같은 공개 주소가 발급됩니다.
+
+**무료 플랜의 솔직한 참고 사항**
+
+- **콜드 스타트:** 무료 Web Service는 약 15분간 트래픽이 없으면 잠들고, 그 뒤 첫 접속은 깨어나는 데 30~60초쯤 걸릴 수 있습니다. 첫 요청이 시간 초과로 보이면 한 번 새로고침해 보세요.
+- **임시 디스크:** `DATA_DIR`가 가리키는 `/tmp`는 임시 공간입니다. `kstar.db`(공식 시드 영상 6편 + 방문자 등록 글)와 커뮤니티 글은 서비스가 재시작·재배포될 때 초기화되며, 시드 영상 6편은 부팅 때 자동으로 다시 만들어집니다. 글을 영구 보관하려면 Render Disk를 붙이거나 외부 데이터베이스를 쓰세요.
+- **인증키 미포함:** 표준국어대사전은 사용자의 무료 인증키가 필요합니다(앱의 표준사전 입력란에서 저장, `$DATA_DIR/config.json`에 기록되며 Render에서는 임시 저장). 번역·TTS는 무키 Google 엔드포인트를 쓰므로 요청이 많으면 제한(429)될 수 있습니다.
+- **Apple Music 30초 미리듣기**(`preview/apple/us/{trackId}.m4a`)는 피클 호스팅에서만 제공되는 경로입니다. Render에서는 `<audio>` 미리듣기가 재생되지 않으니 “Apple Music에서 듣기”와 `▶ YouTube에서 찾기` 링크를 쓰면 됩니다.
 
 ### 음성 파일(`audio/`) 안내
 
@@ -286,16 +309,19 @@ python serve.py
 - `GET /api/num_labels` — 30개국 숫자 라벨
 - `GET /api/kpop_search` — 가수별 발매곡 최대 200곡 검색
 - `GET/POST/DELETE /api/culture_posts` — K-푸드·K-뷰티 이용자 글(SQLite)
+- `GET /api/kstar/feed`, `POST /api/kstar/submit`, `/api/kstar/like`, `/api/kstar/report`, `GET /api/kstar/meta` — ⭐ 나도 K-스타 창작 영상 광장(SQLite `kstar.db`, 부팅 때 공식 시드 영상 6편 자동 생성)과 공식 YouTube·TikTok oEmbed 미리보기
 
-전체 Flask 앱을 호스팅하면(작은 서버나 PaaS 등) 모든 기능이 살아납니다. `DATA_DIR`은 쓰기 가능한 폴더로 지정하고 저장소에는 넣지 마세요.
+전체 Flask 앱을 호스팅하면(위의 Render.com 1-클릭 Blueprint, 또는 작은 서버·PaaS) 모든 기능이 살아나고, 독립 웹 추가 기능(유튜브 인페이지 임베드 플레이어, 원본 채널 직행 링크, K-팝 YouTube 검색 링크, 방문자별 게스트 ID)까지 쓸 수 있습니다. `DATA_DIR`은 쓰기 가능한 폴더로 지정하고 저장소에는 넣지 마세요.
 
 ### 저장소 구성
 
 ```
 .
-├── app.py                   # Flask JSON API (API 경로 11개)
+├── app.py                   # Flask 앱: JSON API(API 경로 15개, /api/kstar/* 포함) + index.html·JPG 9장 안전 정적 라우트
 ├── index.html               # 단일 파일 프런트 (HTML+CSS+JS, 탭 9개, 30개국 언어)
-├── serve.py                 # 로컬 실행용 래퍼 (안전한 정적 제공, app.py는 그대로)
+├── serve.py                 # 로컬 개발 실행기 (python serve.py → http://127.0.0.1:5000)
+├── requirements.txt         # flask>=3.0 · requests>=2.31 · gunicorn>=22.0
+├── render.yaml              # Render.com 무료 1-클릭 Blueprint (빌드 + gunicorn 실행 + DATA_DIR=/tmp/hangul_data)
 ├── kfood_pack_1–4.jpg       # K-푸드 118 (AI 삽화 콜라주 스프라이트 6×6 ×3 + 3×3 ×1)
 ├── kbeauty_all.jpg          # K-뷰티 36 (6×6 스프라이트)
 ├── kplace_seoul_night_all.jpg # K-명소: 서울·고궁 야간·부산/경주·무료 불빛쇼·전국 바다 (합친 6×6 스프라이트, 1800×1800)
@@ -311,7 +337,7 @@ python serve.py
 
 이미지 스프라이트는 모두 **9장**입니다: `kfood_pack_1–4.jpg`, `kbeauty_all.jpg`, `kplace_seoul_night_all.jpg`(이전 `kplace_all.jpg` + `kplace_night_hot.jpg`를 사진 손실 없이 합침), `kplace_heritage_nature.jpg`, `kplace_folk_theme.jpg`, `kplace_sky_panoramas.jpg`.
 
-`audio/`(미리 녹음한 MP3 71개)는 공개 저장소에 넣지 않았습니다 — 위 “음성 파일(`audio/`) 안내” 참고. 실행 중 자동으로 생기는 파일(배포 대상 아님): `$DATA_DIR/config.json`, `$DATA_DIR/culture_posts.db`, `$DATA_DIR/num_labels_<언어>.json`.
+`audio/`(미리 녹음한 MP3 71개)는 공개 저장소에 넣지 않았습니다 — 위 “음성 파일(`audio/`) 안내” 참고. 실행 중 자동으로 생기는 파일(배포 대상 아님): `$DATA_DIR/config.json`, `$DATA_DIR/culture_posts.db`, `$DATA_DIR/kstar.db`(테이블 + 공식 시드 영상 6편, 첫 요청 때 생성), `$DATA_DIR/num_labels_<언어>.json`. 어느 것도 커밋되지 않도록 `.gitignore`가 `*.db`, `config.json`, `audio/`, `.mini-apps/`, `.env`를 제외합니다.
 
 ### 출처와 라이선스
 
