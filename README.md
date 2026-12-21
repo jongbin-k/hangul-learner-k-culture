@@ -42,13 +42,15 @@ The interface switches between **30 languages** (English is the built-in English
 | Section | Count | Notes |
 |---------|------:|-------|
 | **K-Food** | **118** | Photo-style guide built from 4 AI-generated collage sprite sheets (`kfood_pack_1–4.jpg`): Korean full-course meals, Myeongdong street food, regional specialties, Korean/English descriptions and romanization. |
-| **K-Pop** | **33** | Curated song cards with **Apple Music 30-second previews** and “Listen on Apple Music” links; artist search loads an artist's released tracks (up to 200) through `GET /api/kpop_search` (iTunes Search API). |
+| **K-Pop** | **33** + **20 videos** | Curated song cards with **Apple Music 30-second previews** and “Listen on Apple Music” links; **20 static YouTube MV links**, **8 group filter chips** and a **live instant search bar** (filters picks and videos as you type). **128 verified artists** for one-tap discography search (Top 12 visible + collapsible drawer; 국악·퓨전 lists only 송소희 · 이날치); full discography up to 200 tracks through `GET /api/kpop_search` (iTunes Search API). |
 | **K-Beauty** | **36** + **16 brands / 64 products** | Skincare, cleansing, makeup, hair/body terms; 16 Olive Young brand pages with 64 signature products and official Olive Young search links. |
 | **K-Places** | **45** | Royal palaces at night (9), Andong · UNESCO heritage (9), Seoul (9), Busan · Gyeongju (6), nationwide coast & nature (12) — including the royal-palace night tour, Andong UNESCO heritage, and Haedong Yonggungsa & coastal spots. Also 8 viral 4K/8K videos and official tourism channels. |
 | **Korea Experiences** | **5** | Same-day medical care, express glasses, skin/aesthetic care, hair salon service, makeup & personal color — each with tips and useful Korean phrases. |
 | **World-Class Korea** | **15 fields · 50 videos** | Where Korea ranks #1 in the world, grouped into 3 parts (great history / sports champions / global K-culture: martial arts · dance · esports), with English captions on every video link. |
 
 The golden banner at the top quotes Baekbeom Kim Koo's “The power of high culture” and Ahn Jung-geun's peace, in Korean and English (translated for other languages at runtime).
+
+Every screen ends with a bilingual legal/attribution footer (`#appLegalFooter`): an unofficial free educational (non-commercial) notice, **제작: 종빈 (Built by Jongbin)**, vocabulary sources (NIKL KOGL Type 1 · Tano CC BY-SA 4.0 · NIKL Learner DB CC BY-SA 2.0 KR — adapted word data shared under CC BY-SA), and a no-affiliation notice for brands, artists and titles.
 
 ### Quick start (local)
 
@@ -170,6 +172,8 @@ Hosting the full Flask app (for example on a small server or PaaS) gives every f
 
 외국인, 다문화 가정, 문맹인, 어린이가 **3~4세 아이가 처음 한글을 배우듯** 쉽고 편하게, 소리와 함께 배울 수 있도록 만들었습니다. 화면은 **30개국 언어**로 전환할 수 있으며(모든 탭·버튼·안내문·배너에 영어 기준 문안이 들어 있고, 한국어·영어 외 언어는 실행 중 자동 번역), 백범 김구 선생의 “높은 문화의 힘”(《백범일지》)과 안중근 의사의 평화 정신(《동양평화론》)을 황금색 배너에 담았습니다.
 
+모든 화면 맨 아래에는 한·영 병기 법적 고지·출처 푸터(`#appLegalFooter`)가 있습니다: 비공식·무료 교육용 앱(비상업 목적) 안내, **제작: 종빈**, 어휘 출처(국립국어원 한국어 학습용 어휘 목록 공공누리 제1유형 · Tano CC BY-SA 4.0 · 국립국어원 한국어기초사전 CC BY-SA 2.0 KR, 가공 어휘는 CC BY-SA), 브랜드·가수·작품명 공식 제휴 아님 안내.
+
 **제작자: 종빈 (Jongbin)**
 
 ### 주요 기능 (소스에서 확인한 실제 수치)
@@ -193,7 +197,7 @@ Hosting the full Flask app (for example on a small server or PaaS) gives every f
 | 구분 | 수 | 내용 |
 |------|---:|------|
 | **K-푸드** | **118** | AI 삽화 콜라주 4장(`kfood_pack_1~4.jpg`)으로 만든 도감. 한정식, 명동 길거리 음식, 지역 별미 등 한국어·영어 설명과 로마자 표기. |
-| **K-팝** | **33** | **Apple Music 30초 미리듣기**와 “Apple Music에서 듣기” 링크가 달린 대표곡 카드. 가수 검색은 `GET /api/kpop_search`(iTunes Search API)로 발매곡을 최대 200곡까지 불러옵니다. |
+| **K-팝** | **33** + **영상 20** | **Apple Music 30초 미리듣기**와 “Apple Music에서 듣기” 링크가 달린 대표곡 카드, **정적 YouTube 공식 영상 20편**, **그룹 필터 칩 8개**, **실시간 즉시 검색창**(입력하는 대로 추천곡·영상이 함께 걸러짐). **검증된 아티스트 128명** 원터치 디스코그래피 검색(상위 12개 항상 표시 + 전체 펼치기 서랍, 국악·퓨전은 송소희·이날치만); 가수 검색은 `GET /api/kpop_search`(iTunes Search API)로 발매곡을 최대 200곡까지 불러옵니다. |
 | **K-뷰티** | **36** + **브랜드 16곳·64종** | 스킨케어·클렌징·메이크업·헤어/바디 용어 36종, 올리브영 브랜드관 16곳과 대표 제품 64종, 공식 올리브영 검색 링크. |
 | **K-명소** | **45** | 고궁 야간 개장(9), 안동·유네스코 유산(9), 서울(9), 부산·경주(6), 전국 바다·자연(12) — 고궁 야간 투어, 안동 유네스코 유산, 해동용궁사와 바다 명소 포함. 인기 4K·8K 영상 8편과 공식 관광 채널 안내도 포함. |
 | **한국 체험** | **5** | 당일 병원·의료, 초고속 안경, 피부·성형, 미용실 서비스, 화장·퍼스널 컬러 — 팁과 바로 쓰는 한국어 표현. |

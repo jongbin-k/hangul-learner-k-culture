@@ -515,6 +515,24 @@
 
   .hidden { display: none !important; }
   .notice { font-size: 13px; color: var(--muted); margin-top: 8px; }
+
+  /* Shared clean layout for static video links (K-Pop box + Champions panel) */
+  .vid-link { display:flex; align-items:center; justify-content:space-between; gap:10px; text-decoration:none; color:var(--ink); }
+  .vid-link .vid-txt, .vid-link .vid-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+  .vid-link .vid-ko { display:block; font-weight:800; line-height:1.35; color:var(--ink); }
+  .vid-link .vid-en { display:block; font-size:12px; font-weight:500; color:var(--muted, #5f6672); line-height:1.3; }
+  .vid-link .vid-arr, .vid-link .vid-arrow { flex:0 0 auto; font-weight:800; color:var(--muted); }
+  #kpopStaticYtBox .vid-link { background:var(--surface); border:1.5px solid var(--border); }
+  #kpopStaticYtBox .vid-link:active { transform:scale(0.99); }
+  #kpopStaticYtBox .vid-link.hidden { display:none !important; }
+  #kpopGroupFilterChips .chip { min-height:42px; }
+  #kpopSearchInput::placeholder { font-weight:600; }
+  .kp-chip-wrap { display:flex; flex-wrap:wrap; gap:6px; min-width:0; max-width:100%; }
+  .kp-chip-wrap .chip { min-height:42px; max-width:100%; }
+  .kp-drawer-cat { margin:12px 0 4px; font-size:12.5px; font-weight:800; color:var(--ink); }
+  .kp-drawer-cat:first-child { margin-top:2px; }
+  #kpopArtistChips, #kpopArtistDrawer { min-width:0; }
+  #kpopArtistDrawer { margin-top:4px; padding:10px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
 </style>
 </head>
 <body>
@@ -938,40 +956,81 @@
     </div>
 
     <div id="cultureKpopPanel" class="card hidden">
-      <div class="section-title"><span data-en="Top K-Pop Idols · Pick Any Song to Preview">대표 K-팝 아이돌 &amp; 발매곡 골라 듣기</span></div>
-      <div class="search-row" style="margin-bottom:8px;">
-        <input id="kpopSearchInput" class="input" type="search" placeholder="가수·노래 검색 (예: ILLIT, BTS, IU, DAY6)" data-en-ph="Search artist or song (e.g. ILLIT, BTS, IU, DAY6)">
-        <button id="kpopSearchBtn" class="btn btn-primary" type="button" data-en="Find Songs">발매곡 찾기</button>
+      <div class="section-title"><span data-en="🎤 K-Pop — Search Any Group, Artist or Song &amp; Browse by Group">🎤 K-팝 — 그룹·가수·노래 검색 &amp; 그룹별 추천</span></div>
+
+      <!-- 1) Prominent direct search box: live local filter + full iTunes discography search -->
+      <div style="background:var(--accent-soft); border:1.5px solid var(--accent); border-radius:16px; padding:12px; margin-bottom:14px;">
+        <div class="section-title" style="margin-bottom:8px; font-size:14.5px; color:var(--ink);">
+          <span data-en="🔍 Search K-Pop Group · Artist · Song Title (up to 200 songs)">🔍 가수·그룹·노래 제목 직접 검색 (최대 200곡)</span>
+        </div>
+        <div class="search-row" style="margin-bottom:6px;">
+          <input id="kpopSearchInput" class="input" type="search" placeholder="가수·그룹·노래 제목 입력 (예: ILLIT, BTS, 정국, Ditto)" data-en-ph="Type a group, artist, or song (e.g. ILLIT, BTS, Jung Kook, Ditto)" style="min-height:50px; font-size:16px; font-weight:700; flex:1 1 220px; border-width:2px; border-color:var(--accent);">
+          <button id="kpopSearchBtn" class="btn btn-primary" type="button" data-en="Find All Songs" style="min-height:50px; padding:10px 16px;">발매곡 찾기</button>
+        </div>
+        <div class="notice" style="margin-top:0; margin-bottom:8px; font-size:12px; color:var(--ink);" data-en-html="<strong>Typing filters instantly</strong> — the 33 picks and the YouTube MV links below narrow down as you type (works on view-only links too). Press <strong>Enter</strong> or <strong>Find All Songs</strong> to load every release by that artist from iTunes (up to 200 songs).">
+          <strong>글자를 입력하면 바로</strong> 아래 추천 33곡과 YouTube 영상이 즉시 걸러져요(보기 전용 링크에서도 OK). <strong>Enter</strong>나 <strong>발매곡 찾기</strong>를 누르면 iTunes에서 그 가수의 발매곡 전체(최대 200곡)를 불러옵니다.
+        </div>
+        <div id="kpopLiveStatus" class="notice" style="display:none; margin:0 0 8px; padding:6px 10px; border-radius:10px; background:var(--surface); color:var(--accent); font-size:12.5px; font-weight:700;"></div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:6px 0 4px;">
+          <div style="font-size:12px; font-weight:700; color:var(--muted);" data-en="⭐ One-tap full-discography search (128 artists &amp; groups):">⭐ 인기 100+ 아티스트 · 한 번에 발매곡 전체 찾기:</div>
+          <span id="kpopArtistTotal" style="font-size:11.5px; font-weight:800; color:var(--accent);"></span>
+        </div>
+        <div id="kpopArtistChips" class="kp-chip-wrap"></div>
+        <button id="kpopArtistDrawerBtn" class="btn" type="button" style="width:100%; min-height:44px; margin:8px 0 4px; font-size:14px; justify-content:center; background:var(--surface); color:var(--accent); border-color:var(--accent);" aria-expanded="false"></button>
+        <div id="kpopArtistDrawer" class="hidden"></div>
+        <div id="kpopSearchStatus" class="notice" style="margin-top:0;" data-en="Tap an artist or search to load all their songs (up to 200) and preview 30 seconds of any track.">가수 이름을 누르거나 검색하면 발매곡(최대 200곡)을 전부 불러와 30초 미리듣기로 골라 들을 수 있습니다.</div>
+        <div id="kpopFilterBar" class="hidden" style="display:flex; gap:6px; margin-top:8px; margin-bottom:4px; align-items:center;">
+          <input id="kpopFilterInput" class="input" type="search" placeholder="불러온 곡 안에서 찾기 (제목·앨범)" data-en-ph="Filter loaded songs (title · album)" style="flex:1; min-height:40px; font-size:14px;">
+          <select id="kpopSortSel" class="input" style="width:auto; min-height:40px; font-size:13px; padding:4px 8px;">
+            <option value="desc" data-en="Newest first">최신순</option>
+            <option value="asc" data-en="Oldest first">오래된순</option>
+          </select>
+        </div>
+        <div id="kpopSearchResults"></div>
       </div>
-      <div id="kpopArtistChips" class="cat-chips" style="margin-bottom:8px;">
-        <button class="chip" data-artist="ILLIT" type="button" data-en="ILLIT">아일릿</button>
-        <button class="chip" data-artist="HUNTR/X" type="button">HUNTR/X</button>
-        <button class="chip" data-artist="Saja Boys" type="button" data-en="Saja Boys">사자보이즈</button>
-        <button class="chip" data-artist="BTS" type="button">BTS</button>
-        <button class="chip" data-artist="BLACKPINK" type="button" data-en="BLACKPINK">블랙핑크</button>
-        <button class="chip" data-artist="NewJeans" type="button" data-en="NewJeans">뉴진스</button>
-        <button class="chip" data-artist="IVE" type="button" data-en="IVE">아이브</button>
-        <button class="chip" data-artist="IU" type="button" data-en="IU">아이유</button>
-        <button class="chip" data-artist="SEVENTEEN" type="button" data-en="SEVENTEEN">세븐틴</button>
-        <button class="chip" data-artist="Stray Kids" type="button" data-en="Stray Kids">스트레이 키즈</button>
-        <button class="chip" data-artist="aespa" type="button" data-en="aespa">에스파</button>
-        <button class="chip" data-artist="TWICE" type="button" data-en="TWICE">트와이스</button>
-        <button class="chip" data-artist="BIGBANG" type="button" data-en="BIGBANG">빅뱅</button>
-        <button class="chip" data-artist="EXO" type="button" data-en="EXO">엑소</button>
-        <button class="chip" data-artist="DAY6" type="button">DAY6</button>
+
+      <!-- 2) Grouped recommendations: chips filter BOTH static YouTube links and the 33 preview cards -->
+      <div class="section-title" style="margin-bottom:8px; flex-wrap:wrap;">
+        <span data-en="🎧 Curated K-Pop Picks &amp; YouTube MVs — Browse by Group">🎧 추천 대표곡 &amp; YouTube 영상 — 그룹별로 골라 보기</span>
       </div>
-      <div id="kpopSearchStatus" class="notice" style="margin-top:0; margin-bottom:10px;" data-en="Tap an artist or search to load all their songs (up to 200) and preview 30 seconds of any track.">
-        가수 이름을 누르거나 검색하면 발매곡(최대 200곡)을 전부 불러와 30초 미리듣기로 골라 들을 수 있습니다.
+      <div id="kpopGroupFilterChips" class="kp-chip-wrap" style="margin-bottom:10px;"></div>
+
+      <div id="kpopStaticYtBox" style="background:var(--surface-soft); border:1.5px solid var(--border); border-radius:14px; padding:12px;">
+        <div class="section-title" style="margin-bottom:4px; font-size:14px;">
+          <span data-en="▶ K-Pop YouTube Official MVs · Watch &amp; Listen">▶ K-팝 YouTube 공식 영상·듣기 바로가기</span>
+          <span id="kpopYtCount" style="font-size:12.5px; font-weight:800; color:var(--accent);"></span>
+        </div>
+        <div class="notice" style="margin-top:0; margin-bottom:8px; font-size:12px;" data-en="Static links that open everywhere — inside the Pickle app and in any web browser. Tap a group chip above to filter these videos and the song cards below together.">피클 앱 안에서도, 웹 브라우저에서도 잘 열리는 정적 링크입니다. 위 그룹 칩을 누르면 이 영상 목록과 아래 추천곡이 함께 걸러져요.</div>
+        <div id="kpopYtEmptyNote" class="notice hidden" style="margin:0 0 8px; font-size:12px;"></div>
+        <div class="vid-list" id="kpopYtList">
+          <a class="vid-link" data-kpgroup="bts" href="https://www.youtube.com/results?search_query=CODE+KUNST+%26+Jung+Kook+%28%EC%A0%95%EA%B5%AD%29+Love+is+Blind+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 1. CODE KUNST &amp; Jung Kook (정국) — Love is Blind</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="solo" href="https://www.youtube.com/results?search_query=MEOMURU+%28%EB%A8%B8%EB%AC%B4%EB%A5%B4%29+%EA%BF%88%EA%BE%B8%EB%8D%98+%EC%96%B4%EB%A5%B8%EC%9D%B4+%EB%90%98%EC%97%88%EB%82%98%EC%9A%94%3F+%28The+Adult+I+Dreamed+Of%29+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 2. MEOMURU (머무르) — 꿈꾸던 어른이 되었나요? (The Adult I Dreamed Of)</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="solo" href="https://www.youtube.com/results?search_query=BESTie+%28%EB%B2%A0%EC%8A%A4%ED%8B%B0%29+%EC%97%B0%EC%95%A0%EC%9D%98+%EC%A1%B0%EA%B1%B4+%28Love+Options%29+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 3. BESTie (베스티) — 연애의 조건 (Love Options)</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="illit" href="https://www.youtube.com/results?search_query=ILLIT+%28%EC%95%84%EC%9D%BC%EB%A6%BF%29+%EC%B2%B4%ED%8F%AC%ED%95%98%EA%B2%A0%EC%96%B4+%28You%27re+Under+Arrest%29+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 4. ILLIT (아일릿) — 체포하겠어 (You&#x27;re Under Arrest)</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="demon" href="https://www.youtube.com/results?search_query=HUNTR%2FX+%C2%B7+KPop+Demon+Hunters+Golden+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 5. HUNTR/X · KPop Demon Hunters — Golden</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="demon" href="https://www.youtube.com/results?search_query=Saja+Boys+%28%EC%82%AC%EC%9E%90%EB%B3%B4%EC%9D%B4%EC%A6%88%29+Soda+Pop+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 6. Saja Boys (사자보이즈) — Soda Pop</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="demon" href="https://www.youtube.com/results?search_query=Saja+Boys+%28%EC%82%AC%EC%9E%90%EB%B3%B4%EC%9D%B4%EC%A6%88%29+Your+Idol+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 7. Saja Boys (사자보이즈) — Your Idol</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="demon" href="https://www.youtube.com/results?search_query=HUNTR%2FX+%28%ED%97%8C%ED%8A%B8%EB%A6%AD%EC%8A%A4%29+How+It%27s+Done+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 8. HUNTR/X (헌트릭스) — How It&#x27;s Done</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="demon" href="https://www.youtube.com/results?search_query=HUNTR%2FX+%28%ED%97%8C%ED%8A%B8%EB%A6%AD%EC%8A%A4%29+Takedown+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 9. HUNTR/X (헌트릭스) — Takedown</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="twice" href="https://www.youtube.com/results?search_query=TWICE+%28%ED%8A%B8%EC%99%80%EC%9D%B4%EC%8A%A4%29+TAKEDOWN+%28%EC%A0%95%EC%97%B0%C2%B7%EC%A7%80%ED%9A%A8%C2%B7%EC%B1%84%EC%98%81%29+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 10. TWICE (트와이스) — TAKEDOWN (정연·지효·채영)</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="demon" href="https://www.youtube.com/results?search_query=Rumi+%26+JINU+%28%EB%A3%A8%EB%AF%B8%C2%B7%EC%A7%84%EC%9A%B0%29+Free+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 11. Rumi &amp; JINU (루미·진우) — Free</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="demon" href="https://www.youtube.com/results?search_query=HUNTR%2FX+%28%ED%97%8C%ED%8A%B8%EB%A6%AD%EC%8A%A4%29+What+It+Sounds+Like+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 12. HUNTR/X (헌트릭스) — What It Sounds Like</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="solo" href="https://www.youtube.com/results?search_query=Pinkfong+%28%ED%95%91%ED%81%AC%ED%90%81%29+Baby+Shark+%28%EC%95%84%EA%B8%B0%EC%83%81%EC%96%B4%29+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 13. Pinkfong (핑크퐁) — Baby Shark (아기상어)</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="bts" href="https://www.youtube.com/results?search_query=BTS+%28%EB%B0%A9%ED%83%84%EC%86%8C%EB%85%84%EB%8B%A8%29+Dynamite+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 14. BTS (방탄소년단) — Dynamite</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="girl" href="https://www.youtube.com/results?search_query=BLACKPINK+%28%EB%B8%94%EB%9E%99%ED%95%91%ED%81%AC%29+DDU-DU+DDU-DU+%28%EB%9A%9C%EB%91%90%EB%9A%9C%EB%91%90%29+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 15. BLACKPINK (블랙핑크) — DDU-DU DDU-DU (뚜두뚜두)</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="solo" href="https://www.youtube.com/results?search_query=PSY+%28%EC%8B%B8%EC%9D%B4%29+Gangnam+Style+%28%EA%B0%95%EB%82%A8%EC%8A%A4%ED%83%80%EC%9D%BC%29+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 16. PSY (싸이) — Gangnam Style (강남스타일)</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="girl" href="https://www.youtube.com/results?search_query=NewJeans+%28%EB%89%B4%EC%A7%84%EC%8A%A4%29+Ditto+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 17. NewJeans (뉴진스) — Ditto</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="illit" href="https://www.youtube.com/results?search_query=ILLIT+%28%EC%95%84%EC%9D%BC%EB%A6%BF%29+Magnetic+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 18. ILLIT (아일릿) — Magnetic</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="girl" href="https://www.youtube.com/results?search_query=IVE+%28%EC%95%84%EC%9D%B4%EB%B8%8C%29+LOVE+DIVE+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 19. IVE (아이브) — LOVE DIVE</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+          <a class="vid-link" data-kpgroup="girl" href="https://www.youtube.com/results?search_query=LE+SSERAFIM+%28%EB%A5%B4%EC%84%B8%EB%9D%BC%ED%95%8C%29+ANTIFRAGILE+official+MV" target="_blank" rel="noopener"><span class="vid-txt"><span class="vid-ko">▶ 20. LE SSERAFIM (르세라핌) — ANTIFRAGILE</span><span class="vid-en">Official MV · Watch &amp; Listen on YouTube</span></span><span class="vid-arr">↗</span></a>
+        </div>
       </div>
-      <div id="kpopFilterBar" class="hidden" style="display:flex; gap:6px; margin-bottom:10px; align-items:center;">
-        <input id="kpopFilterInput" class="input" type="search" placeholder="불러온 곡 안에서 찾기 (제목·앨범)" data-en-ph="Filter loaded songs (title · album)" style="flex:1; min-height:40px; font-size:14px;">
-        <select id="kpopSortSel" class="input" style="width:auto; min-height:40px; font-size:13px; padding:4px 8px;">
-          <option value="desc" data-en="Newest first">최신순</option>
-          <option value="asc" data-en="Oldest first">오래된순</option>
-        </select>
+
+      <div class="section-title" style="margin-top:14px; margin-bottom:6px; flex-wrap:wrap;">
+        <span><span data-en="🎵 Curated K-Pop Picks">🎵 추천 대표곡</span> <span style="color:var(--accent);">·</span> <span id="kpopListGroupLabel"></span></span>
+        <span id="kpopListCount" style="font-size:12.5px; font-weight:800; color:var(--accent);"></span>
       </div>
-      <div id="kpopSearchResults"></div>
-      <div class="section-title" style="margin-top:12px;"><span data-en="33 Iconic K-Pop Picks">추천 대표곡 33선</span></div>
+      <div id="kpopListEmptyNote" class="notice hidden" style="margin:0 0 8px;" data-en="No pick matches your search. Press Enter or Find All Songs to search every release on iTunes (up to 200 songs).">검색어와 일치하는 추천곡이 없어요. Enter나 '발매곡 찾기'를 눌러 iTunes 전체 발매곡(최대 200곡)을 찾아보세요.</div>
       <div id="kpopList"></div>
     </div>
 
@@ -1221,6 +1280,12 @@
       </div>
     </div>
   </section>
+
+  <footer id="appLegalFooter" style="margin:18px 0 8px; padding:12px 14px; border-radius:14px; background:rgba(128,128,128,0.06); border:1px solid var(--border); font-size:11.5px; line-height:1.55; color:var(--muted); text-align:center; word-break:keep-all; overflow-wrap:break-word;">
+    <div id="footerLine1" data-en="Unofficial · Free Educational App (Non-commercial) · Built by Jongbin">비공식 · 무료 교육용 앱 (비상업 목적) · 제작: 종빈</div>
+    <div id="footerLine2" data-en="Vocabulary sources: NIKL Basic Korean Dictionary &amp; TOPIK Vocab (KOGL Type 1) · Tano (CC BY-SA 4.0) · NIKL Learner DB (CC BY-SA 2.0 KR). Modified word data is shared under CC BY-SA.">어휘 출처: 국립국어원 한국어 학습용 어휘 목록(공공누리 제1유형) · Tano(CC BY-SA 4.0) · 국립국어원 한국어기초사전(CC BY-SA 2.0 KR).</div>
+    <div id="footerLine3" data-en="Brand, artist &amp; movie names are for learning/search only (no official affiliation). External videos/previews link directly to YouTube &amp; Apple Music.">브랜드·가수·작품명은 학습·검색 안내용(공식 제휴 아님). 영상·미리듣기는 YouTube 및 Apple Music 공식 경로로 연결됩니다.</div>
+  </footer>
 </div>
 
 <script>
@@ -3605,39 +3670,197 @@
 
 
   const KPOP = [
-    { artist:'CODE KUNST & Jung Kook (정국)', koGroup:'방탄소년단 정국', title:'Love is Blind', desc:'2026년 12월 멜론 주간인기상 1위 · 전 세계 94개국 아이튠즈 톱 송 1위 신곡', trackId:'6841269754', url:'https://music.apple.com/us/album/love-is-blind/6841269747?i=6841269754&uo=4' },
-    { artist:'MEOMURU (머무르)', koGroup:'머무르', title:'꿈꾸던 어른이 되었나요? (The Adult I Dreamed Of)', desc:'2026년 12월 멜론·지니·플로 연속 1위 독주 화제곡', trackId:'6781521710', url:'https://music.apple.com/us/album/the-adult-i-dreamed-of/6781521706?i=6781521710&uo=4' },
-    { artist:'BESTie (베스티)', koGroup:'베스티', title:'연애의 조건 (Love Options)', desc:'2026년 12월 애플뮤직 한국 1위 · 역주행 종합 1위 화제곡', trackId:'913803072', url:'https://music.apple.com/us/album/love-options/913802950?i=913803072&uo=4' },
-    { artist:'ILLIT (아일릿)', koGroup:'아일릿', title:"체포하겠어 (You're Under Arrest)", desc:'2026년 최신 대세! 호루라기 사운드와 중독성 강한 후렴의 음방 1위곡', trackId:'6818511627', url:'https://music.apple.com/us/album/youre-under-arrest/6818511623?i=6818511627&uo=4' },
-    { artist:'HUNTR/X · KPop Demon Hunters', koGroup:'케이팝 데몬 헌터스', title:'Golden', desc:'넷플릭스 《케이팝 데몬 헌터스》 전 세계 1위 신드롬 OST', trackId:'1820264150', url:'https://music.apple.com/us/album/golden/1820264137?i=1820264150&uo=4' },
-    { artist:'Saja Boys (사자보이즈)', koGroup:'사자보이즈', title:'Soda Pop', desc:'《케이팝 데몬 헌터스》 중독성 폭발! 글로벌 차트 강타 히트곡', trackId:'1820264147', url:'https://music.apple.com/us/album/soda-pop/1820264137?i=1820264147&uo=4' },
-    { artist:'Saja Boys (사자보이즈)', koGroup:'사자보이즈', title:'Your Idol', desc:'《케이팝 데몬 헌터스》 다크 카리스마 폭발 대표 OST', trackId:'1820264156', url:'https://music.apple.com/us/album/your-idol/1820264137?i=1820264156&uo=4' },
-    { artist:'HUNTR/X (헌트릭스)', koGroup:'헌트릭스', title:"How It's Done", desc:'《케이팝 데몬 헌터스》 오프닝을 찢은 걸크러시 전투곡', trackId:'1820264145', url:'https://music.apple.com/us/album/how-its-done/1820264137?i=1820264145&uo=4' },
-    { artist:'HUNTR/X (헌트릭스)', koGroup:'헌트릭스', title:'Takedown', desc:'《케이팝 데몬 헌터스》 강렬한 비트의 액션 테마곡', trackId:'1820264154', url:'https://music.apple.com/us/album/takedown/1820264137?i=1820264154&uo=4' },
-    { artist:'TWICE (트와이스)', koGroup:'트와이스', title:'TAKEDOWN (정연·지효·채영)', desc:'트와이스 멤버들이 직접 부른 《케이팝 데몬 헌터스》 스페셜 OST', trackId:'1820264142', url:'https://music.apple.com/us/album/takedown-jeongyeon-jihyo-chaeyoung/1820264137?i=1820264142&uo=4' },
-    { artist:'Rumi & JINU (루미·진우)', koGroup:'루미 진우', title:'Free', desc:'《케이팝 데몬 헌터스》 감동적인 듀엣 명곡 OST', trackId:'1820264339', url:'https://music.apple.com/us/album/free/1820264137?i=1820264339&uo=4' },
-    { artist:'HUNTR/X (헌트릭스)', koGroup:'헌트릭스', title:'What It Sounds Like', desc:'《케이팝 데몬 헌터스》 대미를 장식한 피날레 대표곡', trackId:'1820264340', url:'https://music.apple.com/us/album/what-it-sounds-like/1820264137?i=1820264340&uo=4' },
-    { artist:'Pinkfong (핑크퐁)', koGroup:'핑크퐁 아기상어', title:'Baby Shark (아기상어)', desc:'유튜브 역사상 조회수 전 세계 1위(177억 뷰+)를 기록한 한국 대표 동요', trackId:'1264976429', url:'https://music.apple.com/us/album/baby-shark/1264976423?i=1264976429&uo=4' },
-    { artist:'BTS (방탄소년단)', koGroup:'방탄소년단', title:'Dynamite', desc:'빌보드 핫100 1위 · 전 세계에 K-팝을 알린 대표 히트곡', trackId:'1596532400', url:'https://music.apple.com/us/album/dynamite/1596532185?i=1596532400&uo=4' },
-    { artist:'BLACKPINK (블랙핑크)', koGroup:'블랙핑크', title:'DDU-DU DDU-DU (뚜두뚜두)', desc:'강렬한 비트와 포인트 안무로 사랑받은 대표곡', trackId:'1551479993', url:'https://music.apple.com/us/album/ddu-du-ddu-du/1551479990?i=1551479993&uo=4' },
-    { artist:'PSY (싸이)', koGroup:'싸이', title:'Gangnam Style (강남스타일)', desc:'말춤으로 전 세계 유튜브 신화를 쓴 상징적인 K-팝', trackId:'1445144527', url:'https://music.apple.com/us/album/gangnam-style/1445144506?i=1445144527&uo=4' },
-    { artist:'NewJeans (뉴진스)', koGroup:'뉴진스', title:'Ditto', desc:'감성적인 멜로디로 국내외 차트를 휩쓴 대표곡', trackId:'1657231962', url:'https://music.apple.com/us/album/ditto/1657231957?i=1657231962&uo=4' },
-    { artist:'ILLIT (아일릿)', koGroup:'아일릿', title:'Magnetic', desc:'데뷔와 동시에 글로벌 차트를 휩쓴 대표곡', trackId:'1734500896', url:'https://music.apple.com/us/album/magnetic/1734500886?i=1734500896&uo=4' },
-    { artist:'IVE (아이브)', koGroup:'아이브', title:'LOVE DIVE', desc:'자신감 넘치는 가사와 중독성 있는 멜로디', trackId:'1616804152', url:'https://music.apple.com/us/album/love-dive/1616804151?i=1616804152&uo=4' },
-    { artist:'LE SSERAFIM (르세라핌)', koGroup:'르세라핌', title:'ANTIFRAGILE', desc:'강렬한 라틴 리듬과 당당한 에너지의 대표곡', trackId:'1647830390', url:'https://music.apple.com/us/album/antifragile/1647830231?i=1647830390&uo=4' },
-    { artist:'IU (아이유)', koGroup:'아이유', title:'Blueming', desc:'밝고 상큼한 밴드 사운드의 한국 대표 솔로 가수 곡', trackId:'1488300930', url:'https://music.apple.com/us/album/blueming/1488300927?i=1488300930&uo=4' },
-    { artist:'SEVENTEEN (세븐틴)', koGroup:'세븐틴', title:'Super (손오공)', desc:'압도적인 칼군무 퍼포먼스로 유명한 대표 타이틀곡', trackId:'1681324047', url:'https://music.apple.com/us/album/super/1681324004?i=1681324047&uo=4' },
-    { artist:'Stray Kids (스트레이 키즈)', koGroup:'스트레이 키즈', title:"God's Menu (神메뉴)", desc:'강렬한 사운드와 중독적인 훅이 돋보이는 글로벌 히트곡', trackId:'1608251966', url:'https://music.apple.com/us/album/gods-menu/1608251775?i=1608251966&uo=4' },
-    { artist:'aespa (에스파)', koGroup:'에스파', title:'Next Level', desc:'독특한 세계관과 강렬한 리듬의 대표곡', trackId:'1567326688', url:'https://music.apple.com/us/album/next-level/1567326687?i=1567326688&uo=4' },
-    { artist:'TWICE (트와이스)', koGroup:'트와이스', title:'FANCY', desc:'세련된 신스팝 사운드로 사랑받는 글로벌 인기곡', trackId:'1555390187', url:'https://music.apple.com/us/album/fancy/1555390183?i=1555390187&uo=4' },
-    { artist:'BIGBANG (빅뱅)', koGroup:'빅뱅', title:'BANG BANG BANG (뱅뱅뱅)', desc:'K-팝 레전드 그룹의 강렬한 파티 앤섬', trackId:'1313176083', url:'https://music.apple.com/us/album/bang-bang-bang/1313175579?i=1313176083&uo=4' },
-    { artist:'EXO (엑소)', koGroup:'엑소', title:'Love Shot', desc:'매혹적인 그루브와 포인트 안무의 대표곡', trackId:'1446231541', url:'https://music.apple.com/us/album/love-shot/1446231540?i=1446231541&uo=4' },
-    { artist:'NCT DREAM (엔시티 드림)', koGroup:'엔시티 드림', title:'Candy', desc:'경쾌하고 청량한 에너지의 인기 리메이크 곡', trackId:'1658222132', url:'https://music.apple.com/us/album/candy/1658222131?i=1658222132&uo=4' },
-    { artist:'TOMORROW X TOGETHER (투바투)', koGroup:'투모로우바이투게더', title:'Sugar Rush Ride', desc:'몽환적이면서 중독성 있는 멜로디의 히트곡', trackId:'1659052638', url:'https://music.apple.com/us/album/sugar-rush-ride/1659052466?i=1659052638&uo=4' },
-    { artist:'BABYMONSTER (베이비몬스터)', koGroup:'베이비몬스터', title:'SHEESH', desc:'파워풀한 보컬과 강렬한 힙합 사운드의 대표곡', trackId:'1737962890', url:'https://music.apple.com/us/album/sheesh/1737962888?i=1737962890&uo=4' },
-    { artist:'RIIZE (라이즈)', koGroup:'라이즈', title:'Get A Guitar', desc:'펑키한 기타 리프가 매력적인 데뷔 히트곡', trackId:'1715939316', url:'https://music.apple.com/us/album/get-a-guitar/1715939305?i=1715939316&uo=4' },
-    { artist:'KISS OF LIFE (키스오브라이프)', koGroup:'키스오브라이프', title:'Sticky', desc:'시원한 여름 감성과 퍼포먼스로 사랑받은 곡', trackId:'1753900853', url:'https://music.apple.com/us/album/sticky/1753900852?i=1753900853&uo=4' },
-    { artist:'DAY6 (데이식스)', koGroup:'데이식스', title:'Time of Our Life (한 페이지가 될 수 있게)', desc:'벅차오르는 청춘 감성의 대표 K-밴드 명곡', trackId:'1689325541', url:'https://music.apple.com/us/album/time-of-our-life/1689325535?i=1689325541&uo=4' },
+    { group:'bts', artist:'CODE KUNST & Jung Kook (정국)', koGroup:'방탄소년단 정국', title:'Love is Blind', desc:'2026년 12월 멜론 주간인기상 1위 · 전 세계 94개국 아이튠즈 톱 송 1위 신곡', trackId:'6841269754', url:'https://music.apple.com/us/album/love-is-blind/6841269747?i=6841269754&uo=4' },
+    { group:'solo', artist:'MEOMURU (머무르)', koGroup:'머무르', title:'꿈꾸던 어른이 되었나요? (The Adult I Dreamed Of)', desc:'2026년 12월 멜론·지니·플로 연속 1위 독주 화제곡', trackId:'6781521710', url:'https://music.apple.com/us/album/the-adult-i-dreamed-of/6781521706?i=6781521710&uo=4' },
+    { group:'solo', artist:'BESTie (베스티)', koGroup:'베스티', title:'연애의 조건 (Love Options)', desc:'2026년 12월 애플뮤직 한국 1위 · 역주행 종합 1위 화제곡', trackId:'913803072', url:'https://music.apple.com/us/album/love-options/913802950?i=913803072&uo=4' },
+    { group:'illit', artist:'ILLIT (아일릿)', koGroup:'아일릿', title:"체포하겠어 (You're Under Arrest)", desc:'2026년 최신 대세! 호루라기 사운드와 중독성 강한 후렴의 음방 1위곡', trackId:'6818511627', url:'https://music.apple.com/us/album/youre-under-arrest/6818511623?i=6818511627&uo=4' },
+    { group:'demon', artist:'HUNTR/X · KPop Demon Hunters', koGroup:'케이팝 데몬 헌터스', title:'Golden', desc:'넷플릭스 《케이팝 데몬 헌터스》 전 세계 1위 신드롬 OST', trackId:'1820264150', url:'https://music.apple.com/us/album/golden/1820264137?i=1820264150&uo=4' },
+    { group:'demon', artist:'Saja Boys (사자보이즈)', koGroup:'사자보이즈', title:'Soda Pop', desc:'《케이팝 데몬 헌터스》 중독성 폭발! 글로벌 차트 강타 히트곡', trackId:'1820264147', url:'https://music.apple.com/us/album/soda-pop/1820264137?i=1820264147&uo=4' },
+    { group:'demon', artist:'Saja Boys (사자보이즈)', koGroup:'사자보이즈', title:'Your Idol', desc:'《케이팝 데몬 헌터스》 다크 카리스마 폭발 대표 OST', trackId:'1820264156', url:'https://music.apple.com/us/album/your-idol/1820264137?i=1820264156&uo=4' },
+    { group:'demon', artist:'HUNTR/X (헌트릭스)', koGroup:'헌트릭스', title:"How It's Done", desc:'《케이팝 데몬 헌터스》 오프닝을 찢은 걸크러시 전투곡', trackId:'1820264145', url:'https://music.apple.com/us/album/how-its-done/1820264137?i=1820264145&uo=4' },
+    { group:'demon', artist:'HUNTR/X (헌트릭스)', koGroup:'헌트릭스', title:'Takedown', desc:'《케이팝 데몬 헌터스》 강렬한 비트의 액션 테마곡', trackId:'1820264154', url:'https://music.apple.com/us/album/takedown/1820264137?i=1820264154&uo=4' },
+    { group:'twice', artist:'TWICE (트와이스)', koGroup:'트와이스', title:'TAKEDOWN (정연·지효·채영)', desc:'트와이스 멤버들이 직접 부른 《케이팝 데몬 헌터스》 스페셜 OST', trackId:'1820264142', url:'https://music.apple.com/us/album/takedown-jeongyeon-jihyo-chaeyoung/1820264137?i=1820264142&uo=4' },
+    { group:'demon', artist:'Rumi & JINU (루미·진우)', koGroup:'루미 진우', title:'Free', desc:'《케이팝 데몬 헌터스》 감동적인 듀엣 명곡 OST', trackId:'1820264339', url:'https://music.apple.com/us/album/free/1820264137?i=1820264339&uo=4' },
+    { group:'demon', artist:'HUNTR/X (헌트릭스)', koGroup:'헌트릭스', title:'What It Sounds Like', desc:'《케이팝 데몬 헌터스》 대미를 장식한 피날레 대표곡', trackId:'1820264340', url:'https://music.apple.com/us/album/what-it-sounds-like/1820264137?i=1820264340&uo=4' },
+    { group:'solo', artist:'Pinkfong (핑크퐁)', koGroup:'핑크퐁 아기상어', title:'Baby Shark (아기상어)', desc:'유튜브 역사상 조회수 전 세계 1위(177억 뷰+)를 기록한 한국 대표 동요', trackId:'1264976429', url:'https://music.apple.com/us/album/baby-shark/1264976423?i=1264976429&uo=4' },
+    { group:'bts', artist:'BTS (방탄소년단)', koGroup:'방탄소년단', title:'Dynamite', desc:'빌보드 핫100 1위 · 전 세계에 K-팝을 알린 대표 히트곡', trackId:'1596532400', url:'https://music.apple.com/us/album/dynamite/1596532185?i=1596532400&uo=4' },
+    { group:'girl', artist:'BLACKPINK (블랙핑크)', koGroup:'블랙핑크', title:'DDU-DU DDU-DU (뚜두뚜두)', desc:'강렬한 비트와 포인트 안무로 사랑받은 대표곡', trackId:'1551479993', url:'https://music.apple.com/us/album/ddu-du-ddu-du/1551479990?i=1551479993&uo=4' },
+    { group:'solo', artist:'PSY (싸이)', koGroup:'싸이', title:'Gangnam Style (강남스타일)', desc:'말춤으로 전 세계 유튜브 신화를 쓴 상징적인 K-팝', trackId:'1445144527', url:'https://music.apple.com/us/album/gangnam-style/1445144506?i=1445144527&uo=4' },
+    { group:'girl', artist:'NewJeans (뉴진스)', koGroup:'뉴진스', title:'Ditto', desc:'감성적인 멜로디로 국내외 차트를 휩쓴 대표곡', trackId:'1657231962', url:'https://music.apple.com/us/album/ditto/1657231957?i=1657231962&uo=4' },
+    { group:'illit', artist:'ILLIT (아일릿)', koGroup:'아일릿', title:'Magnetic', desc:'데뷔와 동시에 글로벌 차트를 휩쓴 대표곡', trackId:'1734500896', url:'https://music.apple.com/us/album/magnetic/1734500886?i=1734500896&uo=4' },
+    { group:'girl', artist:'IVE (아이브)', koGroup:'아이브', title:'LOVE DIVE', desc:'자신감 넘치는 가사와 중독성 있는 멜로디', trackId:'1616804152', url:'https://music.apple.com/us/album/love-dive/1616804151?i=1616804152&uo=4' },
+    { group:'girl', artist:'LE SSERAFIM (르세라핌)', koGroup:'르세라핌', title:'ANTIFRAGILE', desc:'강렬한 라틴 리듬과 당당한 에너지의 대표곡', trackId:'1647830390', url:'https://music.apple.com/us/album/antifragile/1647830231?i=1647830390&uo=4' },
+    { group:'solo', artist:'IU (아이유)', koGroup:'아이유', title:'Blueming', desc:'밝고 상큼한 밴드 사운드의 한국 대표 솔로 가수 곡', trackId:'1488300930', url:'https://music.apple.com/us/album/blueming/1488300927?i=1488300930&uo=4' },
+    { group:'boy', artist:'SEVENTEEN (세븐틴)', koGroup:'세븐틴', title:'Super (손오공)', desc:'압도적인 칼군무 퍼포먼스로 유명한 대표 타이틀곡', trackId:'1681324047', url:'https://music.apple.com/us/album/super/1681324004?i=1681324047&uo=4' },
+    { group:'boy', artist:'Stray Kids (스트레이 키즈)', koGroup:'스트레이 키즈', title:"God's Menu (神메뉴)", desc:'강렬한 사운드와 중독적인 훅이 돋보이는 글로벌 히트곡', trackId:'1608251966', url:'https://music.apple.com/us/album/gods-menu/1608251775?i=1608251966&uo=4' },
+    { group:'girl', artist:'aespa (에스파)', koGroup:'에스파', title:'Next Level', desc:'독특한 세계관과 강렬한 리듬의 대표곡', trackId:'1567326688', url:'https://music.apple.com/us/album/next-level/1567326687?i=1567326688&uo=4' },
+    { group:'twice', artist:'TWICE (트와이스)', koGroup:'트와이스', title:'FANCY', desc:'세련된 신스팝 사운드로 사랑받는 글로벌 인기곡', trackId:'1555390187', url:'https://music.apple.com/us/album/fancy/1555390183?i=1555390187&uo=4' },
+    { group:'boy', artist:'BIGBANG (빅뱅)', koGroup:'빅뱅', title:'BANG BANG BANG (뱅뱅뱅)', desc:'K-팝 레전드 그룹의 강렬한 파티 앤섬', trackId:'1313176083', url:'https://music.apple.com/us/album/bang-bang-bang/1313175579?i=1313176083&uo=4' },
+    { group:'boy', artist:'EXO (엑소)', koGroup:'엑소', title:'Love Shot', desc:'매혹적인 그루브와 포인트 안무의 대표곡', trackId:'1446231541', url:'https://music.apple.com/us/album/love-shot/1446231540?i=1446231541&uo=4' },
+    { group:'boy', artist:'NCT DREAM (엔시티 드림)', koGroup:'엔시티 드림', title:'Candy', desc:'경쾌하고 청량한 에너지의 인기 리메이크 곡', trackId:'1658222132', url:'https://music.apple.com/us/album/candy/1658222131?i=1658222132&uo=4' },
+    { group:'boy', artist:'TOMORROW X TOGETHER (투바투)', koGroup:'투모로우바이투게더', title:'Sugar Rush Ride', desc:'몽환적이면서 중독성 있는 멜로디의 히트곡', trackId:'1659052638', url:'https://music.apple.com/us/album/sugar-rush-ride/1659052466?i=1659052638&uo=4' },
+    { group:'girl', artist:'BABYMONSTER (베이비몬스터)', koGroup:'베이비몬스터', title:'SHEESH', desc:'파워풀한 보컬과 강렬한 힙합 사운드의 대표곡', trackId:'1737962890', url:'https://music.apple.com/us/album/sheesh/1737962888?i=1737962890&uo=4' },
+    { group:'boy', artist:'RIIZE (라이즈)', koGroup:'라이즈', title:'Get A Guitar', desc:'펑키한 기타 리프가 매력적인 데뷔 히트곡', trackId:'1715939316', url:'https://music.apple.com/us/album/get-a-guitar/1715939305?i=1715939316&uo=4' },
+    { group:'girl', artist:'KISS OF LIFE (키스오브라이프)', koGroup:'키스오브라이프', title:'Sticky', desc:'시원한 여름 감성과 퍼포먼스로 사랑받은 곡', trackId:'1753900853', url:'https://music.apple.com/us/album/sticky/1753900852?i=1753900853&uo=4' },
+    { group:'solo', artist:'DAY6 (데이식스)', koGroup:'데이식스', title:'Time of Our Life (한 페이지가 될 수 있게)', desc:'벅차오르는 청춘 감성의 대표 K-밴드 명곡', trackId:'1689325541', url:'https://music.apple.com/us/album/time-of-our-life/1689325535?i=1689325541&uo=4' },
+  ];
+
+  // Group categories for the K-Pop recommendations (KPOP[i].group) and static YouTube MV links (data-kpgroup)
+  const KPOP_GROUPS = [
+    { key:'all',   ko:'전체',               en:'All' },
+    { key:'bts',   ko:'BTS · 정국',          en:'BTS · Jung Kook' },
+    { key:'demon', ko:'HUNTR/X · 사자보이즈', en:'HUNTR/X · Saja Boys' },
+    { key:'twice', ko:'TWICE',              en:'TWICE' },
+    { key:'illit', ko:'ILLIT',              en:'ILLIT' },
+    { key:'girl',  ko:'글로벌 걸그룹',         en:'Global Girl Groups' },
+    { key:'boy',   ko:'보이그룹',             en:'Boy Groups' },
+    { key:'solo',  ko:'솔로·밴드·기타',        en:'Solo · Band · More' },
+  ];
+  const KPOP_GROUP_LABEL = {};
+  KPOP_GROUPS.forEach(g => { KPOP_GROUP_LABEL[g.key] = g; });
+
+  // 128 verified K-Pop / Korean artists for one-tap iTunes discography search (top 12 always visible; rest inside the collapsible drawer)
+  const KPOP_ARTIST_GROUPS = [
+    { key:"top", ko:"🔥 글로벌 메가히트 (늘 보이는 12팀)", en:"🔥 Global Mega-Hits (12 always visible)", items:[
+      { q:"BTS", ko:"BTS", en:"BTS" },
+      { q:"Jung Kook", ko:"정국", en:"Jung Kook" },
+      { q:"ROSÉ", ko:"로제 (APT.)", en:"ROSÉ (APT.)" },
+      { q:"BLACKPINK", ko:"블랙핑크", en:"BLACKPINK" },
+      { q:"PSY", ko:"싸이 (강남스타일)", en:"PSY (Gangnam Style)" },
+      { q:"HUNTR/X", ko:"HUNTR/X", en:"HUNTR/X" },
+      { q:"Saja Boys", ko:"사자보이즈", en:"Saja Boys" },
+      { q:"NewJeans", ko:"뉴진스", en:"NewJeans" },
+      { q:"ILLIT", ko:"아일릿", en:"ILLIT" },
+      { q:"TWICE", ko:"트와이스", en:"TWICE" },
+      { q:"SEVENTEEN", ko:"세븐틴", en:"SEVENTEEN" },
+      { q:"Stray Kids", ko:"스트레이 키즈", en:"Stray Kids" },
+    ] },
+    { key:"boy", ko:"👑 보이그룹 (Boy Groups)", en:"👑 Boy Groups", items:[
+      { q:"EXO", ko:"EXO", en:"EXO" },
+      { q:"NCT", ko:"NCT", en:"NCT" },
+      { q:"NCT 127", ko:"NCT 127", en:"NCT 127" },
+      { q:"NCT DREAM", ko:"NCT DREAM", en:"NCT DREAM" },
+      { q:"BIGBANG", ko:"BIGBANG", en:"BIGBANG" },
+      { q:"SHINee", ko:"SHINee", en:"SHINee" },
+      { q:"TOMORROW X TOGETHER", ko:"TXT (투모로우바이투게더)", en:"TXT" },
+      { q:"ENHYPEN", ko:"ENHYPEN", en:"ENHYPEN" },
+      { q:"ATEEZ", ko:"ATEEZ", en:"ATEEZ" },
+      { q:"RIIZE", ko:"RIIZE", en:"RIIZE" },
+      { q:"ZEROBASEONE", ko:"ZEROBASEONE", en:"ZEROBASEONE" },
+      { q:"TWS", ko:"TWS", en:"TWS" },
+      { q:"BOYNEXTDOOR", ko:"BOYNEXTDOOR", en:"BOYNEXTDOOR" },
+      { q:"TREASURE", ko:"TREASURE", en:"TREASURE" },
+      { q:"THE BOYZ", ko:"THE BOYZ", en:"THE BOYZ" },
+      { q:"MONSTA X", ko:"MONSTA X", en:"MONSTA X" },
+      { q:"GOT7", ko:"GOT7", en:"GOT7" },
+      { q:"SUPER JUNIOR", ko:"SUPER JUNIOR", en:"SUPER JUNIOR" },
+      { q:"TVXQ", ko:"동방신기", en:"TVXQ!" },
+      { q:"2PM", ko:"2PM", en:"2PM" },
+      { q:"WINNER", ko:"WINNER", en:"WINNER" },
+      { q:"iKON", ko:"iKON", en:"iKON" },
+      { q:"ASTRO", ko:"ASTRO", en:"ASTRO" },
+      { q:"BTOB", ko:"BTOB", en:"BTOB" },
+      { q:"VIXX", ko:"VIXX", en:"VIXX" },
+      { q:"INFINITE", ko:"INFINITE", en:"INFINITE" },
+      { q:"SHINHWA", ko:"신화", en:"SHINHWA" },
+      { q:"g.o.d", ko:"g.o.d", en:"g.o.d" },
+      { q:"H.O.T.", ko:"H.O.T.", en:"H.O.T." },
+      { q:"SECHSKIES", ko:"젝스키스", en:"SECHSKIES" },
+    ] },
+    { key:"girl", ko:"💗 걸그룹 (Girl Groups)", en:"💗 Girl Groups", items:[
+      { q:"aespa", ko:"aespa", en:"aespa" },
+      { q:"IVE", ko:"IVE", en:"IVE" },
+      { q:"LE SSERAFIM", ko:"르세라핌", en:"LE SSERAFIM" },
+      { q:"(G)I-DLE", ko:"(여자)아이들", en:"(G)I-DLE" },
+      { q:"BABYMONSTER", ko:"베이비몬스터", en:"BABYMONSTER" },
+      { q:"KISS OF LIFE", ko:"키스오브라이프", en:"KISS OF LIFE" },
+      { q:"NMIXX", ko:"NMIXX", en:"NMIXX" },
+      { q:"Red Velvet", ko:"레드벨벳", en:"Red Velvet" },
+      { q:"ITZY", ko:"ITZY", en:"ITZY" },
+      { q:"STAYC", ko:"STAYC", en:"STAYC" },
+      { q:"OH MY GIRL", ko:"오마이걸", en:"OH MY GIRL" },
+      { q:"MAMAMOO", ko:"마마무", en:"MAMAMOO" },
+      { q:"Girls' Generation", ko:"소녀시대", en:"Girls' Generation" },
+      { q:"2NE1", ko:"2NE1", en:"2NE1" },
+      { q:"Wonder Girls", ko:"원더걸스", en:"Wonder Girls" },
+      { q:"KARA", ko:"카라", en:"KARA" },
+      { q:"T-ARA", ko:"티아라", en:"T-ARA" },
+      { q:"Apink", ko:"에이핑크", en:"Apink" },
+      { q:"GFRIEND", ko:"여자친구", en:"GFRIEND" },
+      { q:"IZ*ONE", ko:"아이즈원", en:"IZ*ONE" },
+      { q:"tripleS", ko:"tripleS", en:"tripleS" },
+      { q:"QWER", ko:"QWER", en:"QWER" },
+      { q:"FIFTY FIFTY", ko:"FIFTY FIFTY", en:"FIFTY FIFTY" },
+      { q:"fromis_9", ko:"fromis_9", en:"fromis_9" },
+      { q:"Dreamcatcher", ko:"드림캐쳐", en:"Dreamcatcher" },
+      { q:"MEOVV", ko:"MEOVV", en:"MEOVV" },
+      { q:"Hearts2Hearts", ko:"Hearts2Hearts", en:"Hearts2Hearts" },
+      { q:"KiiiKiii", ko:"KiiiKiii", en:"KiiiKiii" },
+    ] },
+    { key:"solo", ko:"🎤 솔로 · 레전드 (Solo & Legends)", en:"🎤 Solo & Legends", items:[
+      { q:"IU", ko:"아이유", en:"IU" },
+      { q:"G-DRAGON", ko:"지드래곤", en:"G-DRAGON" },
+      { q:"TAEYANG", ko:"태양", en:"TAEYANG" },
+      { q:"Jimin", ko:"지민", en:"Jimin" },
+      { q:"V", ko:"뷔", en:"V" },
+      { q:"SUGA", ko:"슈가", en:"SUGA" },
+      { q:"JENNIE", ko:"제니", en:"JENNIE" },
+      { q:"LISA", ko:"리사", en:"LISA" },
+      { q:"JISOO", ko:"지수", en:"JISOO" },
+      { q:"TAEYEON", ko:"태연", en:"TAEYEON" },
+      { q:"BAEKHYUN", ko:"백현", en:"BAEKHYUN" },
+      { q:"ZICO", ko:"지코", en:"ZICO" },
+      { q:"Jay Park", ko:"박재범", en:"Jay Park" },
+      { q:"SUNMI", ko:"선미", en:"SUNMI" },
+      { q:"CHUNG HA", ko:"청하", en:"CHUNG HA" },
+      { q:"BoA", ko:"보아", en:"BoA" },
+      { q:"Rain", ko:"비", en:"Rain" },
+      { q:"Lee Hyori", ko:"이효리", en:"Lee Hyori" },
+      { q:"Seotaiji and Boys", ko:"서태지와 아이들", en:"Seotaiji and Boys" },
+      { q:"Cho Yong Pil", ko:"조용필", en:"Cho Yong Pil" },
+      { q:"Lim Young Woong", ko:"임영웅", en:"Lim Young Woong" },
+      { q:"Lee Chanwon", ko:"이찬원", en:"Lee Chanwon" },
+      { q:"영탁", ko:"영탁", en:"Young Tak" },
+      { q:"Song Ga In", ko:"송가인", en:"Song Ga In" },
+      { q:"Jang Yoon Jeong", ko:"장윤정", en:"Jang Yoon Jeong" },
+    ] },
+    { key:"band", ko:"🎸 밴드 · 힙합 · R&B · 발라드 (Band · Hip-Hop · R&B · Ballad)", en:"🎸 Band · Hip-Hop · R&B · Ballad", items:[
+      { q:"DAY6", ko:"데이식스", en:"DAY6" },
+      { q:"CNBLUE", ko:"씨엔블루", en:"CNBLUE" },
+      { q:"FTISLAND", ko:"FT아일랜드", en:"FTISLAND" },
+      { q:"N.Flying", ko:"엔플라잉", en:"N.Flying" },
+      { q:"LUCY", ko:"루시", en:"LUCY" },
+      { q:"Jannabi", ko:"잔나비", en:"Jannabi" },
+      { q:"HYUKOH", ko:"혁오", en:"HYUKOH" },
+      { q:"10CM", ko:"10CM", en:"10CM" },
+      { q:"AKMU", ko:"악뮤", en:"AKMU" },
+      { q:"Bol4", ko:"볼빨간사춘기", en:"BOL4" },
+      { q:"MeloMance", ko:"멜로망스", en:"MeloMance" },
+      { q:"Paul Kim", ko:"폴킴", en:"Paul Kim" },
+      { q:"Sung Si Kyung", ko:"성시경", en:"Sung Si Kyung" },
+      { q:"Park Hyo Shin", ko:"박효신", en:"Park Hyo Shin" },
+      { q:"Crush", ko:"크러쉬", en:"Crush" },
+      { q:"DEAN", ko:"딘", en:"DEAN" },
+      { q:"Heize", ko:"헤이즈", en:"Heize" },
+      { q:"LEEHI", ko:"이하이", en:"LEEHI" },
+      { q:"Epik High", ko:"에픽하이", en:"Epik High" },
+      { q:"Dynamic Duo", ko:"다이나믹 듀오", en:"Dynamic Duo" },
+      { q:"Simon Dominic", ko:"사이먼 도미닉", en:"Simon Dominic" },
+      { q:"BIBI", ko:"비비", en:"BIBI" },
+      { q:"Lee Mujin", ko:"이무진", en:"Lee Mujin" },
+      { q:"Pinkfong", ko:"핑크퐁", en:"Pinkfong" },
+      { q:"Davichi", ko:"다비치", en:"Davichi" },
+      { q:"Lyn", ko:"린", en:"Lyn" },
+      { q:"Baek Ji Young", ko:"백지영", en:"Baek Ji Young" },
+      { q:"Ailee", ko:"에일리", en:"Ailee" },
+      { q:"Roy Kim", ko:"로이킴", en:"Roy Kim" },
+      { q:"K.Will", ko:"케이윌", en:"K.Will" },
+      { q:"Yoon Mirae", ko:"윤미래", en:"Yoon Mirae" },
+    ] },
+    { key:"gugak", ko:"🥁 국악 · 퓨전 (K-Traditional · Fusion)", en:"🥁 K-Traditional · Fusion", items:[
+      { q:"Song Sohee", ko:"송소희", en:"Song Sohee" },
+      { q:"LEENALCHI", ko:"이날치", en:"LEENALCHI" },
+    ] },
   ];
 
   const KBEAUTY = [
@@ -4178,6 +4401,8 @@
       renderChampionsGrid();
       renderKimguBanner();
       renderHanjeongsik();
+      renderKpopArtistChips();
+      renderKpopGroupChips();
       renderKpopList();
       applyVidLinks();
       if (activeBrandId) { try { openBrandProducts(activeBrandId); } catch {} }
@@ -4191,6 +4416,13 @@
         kfoodFiltered().forEach(f => { push(f.en); push(f.enDesc); });
       } else if (ct === 'kpop') {
         KPOP.forEach(s => push(KPOP_EN_DESC[s.trackId] || ''));
+        KPOP_GROUPS.forEach(g => push(g.en));
+        KPOP_ARTIST_GROUPS.forEach(g => push(g.en));
+        push('▲ Hide all artists');
+        push('▼ Show all artists (Boy & Girl Groups · Solo · Band · Gugak)');
+        push('Search results');
+        push('No YouTube MV links match your search.');
+        push('No static YouTube MV links for this group yet — try the 30-second previews below.');
       } else if (ct === 'beauty') {
         KBEAUTY.forEach(f => { push(f.en); push(f.enDesc); });
         if (currentBeautyCat === 'brands') {
@@ -4419,10 +4651,126 @@
     $('kfoodSearchInput')?.addEventListener('input', () => renderKfoodGrid());
     renderKfoodGrid();
 
+    // --- K-Pop grouped recommendations, instant local search & static YouTube MV filter ---
+    const kpopYtLinkEls = () => Array.from(document.querySelectorAll('#kpopStaticYtBox .vid-link'));
+    let currentKpopGroup = 'all';
+    let kpopLocalQuery = '';
+    let allKpopTracks = [];
+    let currentKpopLabel = '';
+
+    function kpopGroupLabel(key) {
+      const g = KPOP_GROUP_LABEL[key] || KPOP_GROUP_LABEL.all;
+      return L(g.ko, g.en);
+    }
+    function kpopTokens(q) {
+      return String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    }
+    function kpopMatches(hay, tokens) {
+      return !tokens.length || tokens.every(t => hay.includes(t));
+    }
+    function kpopSongHay(s) {
+      const g = KPOP_GROUP_LABEL[s.group];
+      return [s.artist, s.koGroup, s.title, g ? g.ko : '', g ? g.en : ''].join(' ').toLowerCase();
+    }
+    function kpopYtHay(a) {
+      const ko = a.querySelector('.vid-ko');
+      const g = KPOP_GROUP_LABEL[a.dataset.kpgroup];
+      return [ko ? ko.textContent : a.textContent, g ? g.ko : '', g ? g.en : ''].join(' ').toLowerCase();
+    }
+    let kpopArtistDrawerOpen = false;
+    let activeKpopArtistQuery = '';
+    function kpopArtistChipHtml(a) {
+      const active = activeKpopArtistQuery === a.q ? ' active' : '';
+      return `<button class="chip${active}" data-artist="${escHtml(a.q)}" type="button">${escHtml(appLang === 'ko' ? a.ko : a.en)}</button>`;
+    }
+    function kpopTotalArtistCount() {
+      return KPOP_ARTIST_GROUPS.reduce((n, g) => n + g.items.length, 0);
+    }
+    function renderKpopArtistChips() {
+      const topWrap = $('kpopArtistChips');
+      const drawer = $('kpopArtistDrawer');
+      const btn = $('kpopArtistDrawerBtn');
+      if (!topWrap || !drawer || !btn) return;
+      const topGroup = KPOP_ARTIST_GROUPS.find(g => g.key === 'top');
+      const total = kpopTotalArtistCount();
+      topWrap.innerHTML = (topGroup ? topGroup.items : []).map(kpopArtistChipHtml).join('');
+      drawer.innerHTML = KPOP_ARTIST_GROUPS.filter(g => g.key !== 'top').map(g => `
+        <div class="kp-drawer-cat">${escHtml(L(g.ko, g.en))} <span style="color:var(--accent);">(${g.items.length})</span></div>
+        <div class="kp-chip-wrap">${g.items.map(kpopArtistChipHtml).join('')}</div>
+      `).join('');
+      drawer.classList.toggle('hidden', !kpopArtistDrawerOpen);
+      btn.setAttribute('aria-expanded', kpopArtistDrawerOpen ? 'true' : 'false');
+      btn.textContent = (kpopArtistDrawerOpen
+        ? L('▲ 전체 아티스트 접기', '▲ Hide all artists')
+        : L('▼ 전체 아티스트 펼치기 (보이그룹 · 걸그룹 · 솔로 · 밴드 · 국악)', '▼ Show all artists (Boy & Girl Groups · Solo · Band · Gugak)')) + ` (${total})`;
+      if ($('kpopArtistTotal')) $('kpopArtistTotal').textContent = `(${total})`;
+      topWrap.querySelectorAll('button').forEach(b => attachKpopArtistChipHandler(b));
+      drawer.querySelectorAll('button').forEach(b => attachKpopArtistChipHandler(b));
+    }
+    function attachKpopArtistChipHandler(b) {
+      b.addEventListener('click', () => {
+        const q = b.dataset.artist || '';
+        if (!q) return;
+        activeKpopArtistQuery = q;
+        document.querySelectorAll('#kpopArtistChips .chip, #kpopArtistDrawer .chip').forEach(x => x.classList.toggle('active', x.dataset.artist === q));
+        if ($('kpopSearchInput')) $('kpopSearchInput').value = q;
+        // Instant local filter when the 33 picks or 20 YouTube links contain a match; otherwise keep them visible while iTunes loads the full discography above.
+        const tokens = kpopTokens(q);
+        const hasLocal = KPOP.some(s => kpopMatches(kpopSongHay(s), tokens)) || kpopYtLinkEls().some(a => kpopMatches(kpopYtHay(a), tokens));
+        setKpopLocalQuery(hasLocal ? q : '');
+        if ($('kpopSearchInput')) $('kpopSearchInput').value = q;
+        searchKpopTracks(q);
+      });
+    }
+    function renderKpopGroupChips() {
+      const box = $('kpopGroupFilterChips');
+      if (!box) return;
+      box.innerHTML = KPOP_GROUPS.map(g => {
+        const n = g.key === 'all' ? KPOP.length : KPOP.filter(s => s.group === g.key).length;
+        return `<button class="chip${currentKpopGroup === g.key ? ' active' : ''}" data-kpgroup="${g.key}" type="button">${escHtml(L(g.ko, g.en))} (${n})</button>`;
+      }).join('');
+      box.querySelectorAll('button').forEach(b => {
+        b.addEventListener('click', () => {
+          currentKpopGroup = b.dataset.kpgroup;
+          kpopLocalQuery = '';
+          activeKpopArtistQuery = '';
+          if ($('kpopSearchInput')) $('kpopSearchInput').value = '';
+          document.querySelectorAll('#kpopArtistChips .chip, #kpopArtistDrawer .chip').forEach(x => x.classList.remove('active'));
+          box.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+          renderKpopList();
+          if (!isBaseLang() && CULTURE_HOOKS.translateActive) CULTURE_HOOKS.translateActive();
+        });
+      });
+    }
+    function applyKpopGroupFilter() {
+      const tokens = kpopTokens(kpopLocalQuery);
+      let shown = 0;
+      kpopYtLinkEls().forEach(a => {
+        const ok = tokens.length
+          ? kpopMatches(kpopYtHay(a), tokens)
+          : (currentKpopGroup === 'all' || a.dataset.kpgroup === currentKpopGroup);
+        a.classList.toggle('hidden', !ok);
+        if (ok) shown++;
+      });
+      if ($('kpopYtCount')) $('kpopYtCount').textContent = `(${shown})`;
+      const empty = $('kpopYtEmptyNote');
+      if (empty) {
+        empty.classList.toggle('hidden', shown > 0);
+        if (shown === 0) empty.textContent = tokens.length
+          ? L('검색어와 일치하는 YouTube 영상이 없어요.', 'No YouTube MV links match your search.')
+          : L('이 그룹의 YouTube 대표 영상은 아직 없어요. 아래 추천곡 미리듣기를 이용해 주세요.', 'No static YouTube MV links for this group yet — try the 30-second previews below.');
+      }
+      return shown;
+    }
     function renderKpopList() {
       const el = $('kpopList');
       if (!el) return;
-      el.innerHTML = KPOP.map((s, i) => `
+      const tokens = kpopTokens(kpopLocalQuery);
+      const rows = KPOP.map((s, i) => ({ s, i })).filter(({ s }) =>
+        tokens.length ? kpopMatches(kpopSongHay(s), tokens)
+                      : (currentKpopGroup === 'all' || s.group === currentKpopGroup)
+      );
+      el.innerHTML = rows.map(({ s, i }) => `
       <div class="song-card">
         <div class="song-top">
           <div>
@@ -4433,7 +4781,7 @@
         </div>
         <div class="culture-desc">${escHtml(appLang === 'ko' ? s.desc : trEn(KPOP_EN_DESC[s.trackId] || s.desc))}</div>
         <audio controls preload="none" src="preview/apple/us/${s.trackId}.m4a"></audio>
-        <div class="song-meta">
+        <div class="song-meta" style="gap:8px; flex-wrap:wrap; align-items:center;">
           <a href="${s.url}" target="_blank" rel="noopener">${L('Apple Music에서 듣기 ↗', 'Listen on Apple Music ↗')}</a>
           <small>Preview provided courtesy of iTunes</small>
         </div>
@@ -4442,12 +4790,39 @@
       el.querySelectorAll('[data-kp-ko]').forEach(b => {
         b.addEventListener('click', () => speakForeignText(KPOP[+b.dataset.kpKo].koGroup, 'ko'));
       });
+      const shownYt = applyKpopGroupFilter();
+      const q = kpopLocalQuery.trim();
+      if ($('kpopListGroupLabel')) $('kpopListGroupLabel').textContent = q
+        ? `'${q}' · ${L('검색 결과', 'Search results')}`
+        : kpopGroupLabel(currentKpopGroup);
+      if ($('kpopListCount')) $('kpopListCount').textContent = `(${rows.length})`;
+      if ($('kpopListEmptyNote')) $('kpopListEmptyNote').classList.toggle('hidden', rows.length > 0);
+      const live = $('kpopLiveStatus');
+      if (live) {
+        if (!q) { live.style.display = 'none'; live.textContent = ''; }
+        else {
+          live.style.display = 'block';
+          live.textContent = L(
+            `'${q}' — 바로 걸러진 결과: 추천 ${rows.length}곡 · YouTube 영상 ${shownYt}편 (Enter나 ‘발매곡 찾기’를 누르면 전체 발매곡을 불러와요)`,
+            `'${q}' — matched live: ${rows.length} picks · ${shownYt} YouTube MVs (press Enter or Find All Songs to load the full discography)`
+          );
+        }
+      }
     }
+    function setKpopLocalQuery(q) {
+      kpopLocalQuery = q || '';
+      if (kpopLocalQuery.trim() && currentKpopGroup !== 'all') {
+        currentKpopGroup = 'all';
+        const chips = $('kpopGroupFilterChips');
+        if (chips) chips.querySelectorAll('button').forEach(x => x.classList.toggle('active', x.dataset.kpgroup === 'all'));
+      }
+      renderKpopList();
+    }
+    renderKpopArtistChips();
+    renderKpopGroupChips();
     renderKpopList();
 
     // --- K-Pop Artist Discography Search (up to 200 tracks) ---
-    let allKpopTracks = [];
-    let currentKpopLabel = '';
     function renderKpopTracks() {
       const filter = ($('kpopFilterInput').value || '').trim().toLowerCase();
       const sort = $('kpopSortSel').value;
@@ -4478,8 +4853,8 @@
             </div>
           </div>
           <audio controls preload="none" src="preview/apple/us/${s.trackId}.m4a"></audio>
-          <div class="song-meta">
-            <a href="${s.url}" target="_blank" rel="noopener">${L('Apple Music에서 듣기 ↗', 'Listen on Apple Music ↗')}</a>
+          <div class="song-meta" style="gap:8px; flex-wrap:wrap; align-items:center;">
+              <a href="${s.url}" target="_blank" rel="noopener">${L('Apple Music에서 듣기 ↗', 'Listen on Apple Music ↗')}</a>
             <small>Preview provided courtesy of iTunes</small>
           </div>
         </div>
@@ -4504,19 +4879,22 @@
         if (allKpopTracks.length > 0) $('kpopFilterBar').classList.remove('hidden');
         renderKpopTracks();
       } catch {
-        $('kpopSearchStatus').textContent = L('보기 전용 링크에서는 검색할 수 없습니다. 피클 앱에서 열어 주세요.', 'Search is unavailable on the view-only link. Open the Pickle app.');
+        $('kpopSearchStatus').textContent = L('보기 전용 링크에서는 iTunes 전체 검색이 열리지 않아요. 위에 입력한 글자로 아래 추천곡·YouTube 영상은 바로 걸러집니다!', 'Full iTunes search is unavailable on the view-only link — typing above still filters the picks and YouTube links instantly!');
       }
     }
     $('kpopFilterInput').addEventListener('input', renderKpopTracks);
     $('kpopSortSel').addEventListener('change', renderKpopTracks);
     $('kpopSearchBtn').addEventListener('click', () => searchKpopTracks($('kpopSearchInput').value));
     $('kpopSearchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchKpopTracks($('kpopSearchInput').value); });
-    $('kpopArtistChips').querySelectorAll('button').forEach(b => {
-      b.addEventListener('click', () => {
-        $('kpopArtistChips').querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
-        $('kpopSearchInput').value = b.dataset.artist;
-        searchKpopTracks(b.dataset.artist);
-      });
+    $('kpopSearchInput').addEventListener('input', () => {
+      activeKpopArtistQuery = '';
+      document.querySelectorAll('#kpopArtistChips .chip, #kpopArtistDrawer .chip').forEach(x => x.classList.remove('active'));
+      setKpopLocalQuery($('kpopSearchInput').value);
+    });
+    $('kpopArtistDrawerBtn').addEventListener('click', () => {
+      kpopArtistDrawerOpen = !kpopArtistDrawerOpen;
+      renderKpopArtistChips();
+      if (!isBaseLang() && CULTURE_HOOKS.translateActive) CULTURE_HOOKS.translateActive();
     });
 
     // --- Community Photo Upload (K-Food & K-Beauty) ---
