@@ -1973,57 +1973,168 @@
   let writeIdx = 0;
   let activeAudio = null;
   let sliceTimer = null;
+  // Bumped on stopAudio(). Async callbacks (api/tts fetch, speechSynthesis) capture the
+  // value at request time so a stale callback never plays over a newer sound and a queue
+  // never advances after the user has moved on.
+  let audioSeq = 0;
+  // Set once any bundled audio/*.mp3 clip fails to load (the public repo ships without
+  // audio/), so syllable fallbacks skip straight to live TTS / speechSynthesis.
+  let audioClipsMissing = false;
+
+  const SYNTH_LANG = {
+    ko: 'ko-KR', en: 'en-US', zh: 'zh-CN', 'zh-tw': 'zh-TW', ja: 'ja-JP', vi: 'vi-VN', th: 'th-TH',
+    es: 'es-ES', fr: 'fr-FR', de: 'de-DE', it: 'it-IT', pt: 'pt-BR', ru: 'ru-RU', ar: 'ar-SA',
+    hi: 'hi-IN', tr: 'tr-TR', pl: 'pl-PL', nl: 'nl-NL', sv: 'sv-SE', uk: 'uk-UA', ms: 'ms-MY',
+    tl: 'fil-PH', my: 'my-MM', km: 'km-KH', uz: 'uz-UZ', mn: 'mn-MN', ne: 'ne-NP', bn: 'bn-BD', fa: 'fa-IR'
+  };
 
   function stopAudio() {
+    audioSeq++;
     if (sliceTimer) { clearTimeout(sliceTimer); sliceTimer = null; }
     if (activeAudio) {
       try { activeAudio.pause(); activeAudio = null; } catch {}
     }
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {}
   }
 
-  function playAudioSlice(src, st, en) {
+  function canSpeakSynth() {
+    return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function';
+  }
+
+  // Last-resort browser speech synthesis (used only when api/tts is unreachable).
+  function speakSynth(text, lang, rate, onDone, seq) {
+    if (!text || !canSpeakSynth()) return false;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = SYNTH_LANG[lang || 'ko'] || lang || 'ko-KR';
+      u.rate = rate || (slowMode ? 0.62 : 0.92);
+      const done = () => { if ((seq === undefined || seq === audioSeq) && onDone) onDone(); };
+      u.onend = done;
+      u.onerror = done;
+      window.speechSynthesis.speak(u);
+      return true;
+    } catch { return false; }
+  }
+
+  // GET /api/tts returns { ok, audio: "data:audio/mpeg;base64,..." }. Results are cached (bounded)
+  // so repeated taps on the same syllable/word do not re-hit the backend. Resolves to null when
+  // the backend is unavailable (e.g. static hosting or view-only link).
+  const ttsUrlCache = new Map();
+  function fetchTTSAudio(text, lang) {
+    const key = (lang || 'ko') + '|' + text;
+    if (ttsUrlCache.has(key)) return Promise.resolve(ttsUrlCache.get(key));
+    return fetch(`api/tts?lang=${encodeURIComponent(lang || 'ko')}&q=${encodeURIComponent(text)}`)
+      .then(r => (r && r.ok ? r.json() : null))
+      .then(data => {
+        const url = (data && data.ok && data.audio) ? data.audio : null;
+        if (url) {
+          if (ttsUrlCache.size >= 300) ttsUrlCache.delete(ttsUrlCache.keys().next().value);
+          ttsUrlCache.set(key, url);
+        }
+        return url;
+      })
+      .catch(() => null);
+  }
+
+  // Live fallback for any missing audio clip: try GET /api/tts, then browser speechSynthesis.
+  function playTTSFallback(text, opts) {
+    opts = opts || {};
+    const seq = opts.seq === undefined ? audioSeq : opts.seq;
+    const rate = opts.rate || (slowMode ? 0.72 : 1.0);
+    const lang = opts.lang || 'ko';
+    const onDone = opts.onDone;
+    const finish = () => { if (seq === audioSeq && onDone) onDone(); };
+    if (!text) { finish(); return; }
+    fetchTTSAudio(text, lang).then(url => {
+      if (seq !== audioSeq) return;
+      if (url) {
+        const a = new Audio(url);
+        a.playbackRate = rate;
+        a.preservesPitch = true;
+        activeAudio = a;
+        a.onended = finish;
+        a.play().catch(() => {
+          if (seq !== audioSeq) return;
+          if (!speakSynth(text, lang, slowMode ? 0.62 : 0.92, onDone, seq)) finish();
+        });
+        return;
+      }
+      if (!speakSynth(text, lang, slowMode ? 0.62 : 0.92, onDone, seq)) finish();
+    });
+  }
+
+  function playAudioSlice(src, st, en, fallbackText, onDone) {
     stopAudio();
-    const a = new Audio(src);
+    const seq = audioSeq;
     const rate = slowMode ? 0.72 : 1.0;
+    const a = new Audio(src);
     a.playbackRate = rate;
     activeAudio = a;
+    let failed = false;
+    const finish = () => { if (seq === audioSeq && onDone) onDone(); };
+    const fail = () => {
+      if (failed || seq !== audioSeq) return;
+      failed = true;
+      if (String(src).startsWith('audio/')) audioClipsMissing = true;
+      if (sliceTimer) { clearTimeout(sliceTimer); sliceTimer = null; }
+      try { a.pause(); } catch {}
+      if (fallbackText) playTTSFallback(fallbackText, { seq, rate, onDone });
+      else finish();
+    };
+    a.onerror = fail;
     a.addEventListener('loadedmetadata', () => {
+      if (seq !== audioSeq) return;
       a.currentTime = st;
-      a.play().catch(() => {});
+      a.play().catch(fail);
       const ms = Math.max(250, ((en - st) / rate) * 1000 + 40);
-      sliceTimer = setTimeout(() => { try { a.pause(); } catch {} }, ms);
+      sliceTimer = setTimeout(() => { try { a.pause(); } catch {} finish(); }, ms);
     }, { once: true });
     a.load();
   }
 
   function playSlice(r, c) {
     const [st, en] = ROW_TIMES[r][c];
-    playAudioSlice(`audio/row_${r}.mp3`, st, en);
+    const ch = (CHART_ROWS[r] && CHART_ROWS[r][c]) || '';
+    playAudioSlice(`audio/row_${r}.mp3`, st, en, ch);
   }
 
-  function playQueue(srcs, fallbackText) {
+  function playQueue(srcs, fallbackText, onDone) {
     stopAudio();
+    const seq = audioSeq;
+    const rate = slowMode ? 0.72 : 1.0;
     const list = (srcs || []).filter(Boolean);
+    const finish = () => { if (seq === audioSeq && onDone) onDone(); };
     if (!list.length) {
-      if (fallbackText && 'speechSynthesis' in window) {
-        try {
-          window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(fallbackText);
-          u.lang = 'ko-KR';
-          u.rate = slowMode ? 0.62 : 0.92;
-          window.speechSynthesis.speak(u);
-        } catch {}
-      }
+      if (fallbackText) playTTSFallback(fallbackText, { seq, rate, onDone });
+      else finish();
       return;
     }
     let idx = 0;
     function next() {
-      if (idx >= list.length) return;
-      const a = new Audio(list[idx++]);
-      a.playbackRate = slowMode ? 0.72 : 1.0;
-      a.onended = next;
+      if (seq !== audioSeq) return;
+      if (idx >= list.length) { finish(); return; }
+      const src = list[idx++];
+      const a = new Audio(src);
+      a.playbackRate = rate;
       activeAudio = a;
-      a.play().catch(() => {});
+      let failed = false;
+      const fail = () => {
+        if (failed || seq !== audioSeq) return;
+        failed = true;
+        if (String(src).startsWith('audio/')) audioClipsMissing = true;
+        try { a.pause(); } catch {}
+        // The clip is missing: speak its Korean text via api/tts (or speechSynthesis) instead.
+        if (fallbackText) playTTSFallback(fallbackText, { seq, rate, onDone });
+        else finish();
+      };
+      a.onended = () => { if (seq === audioSeq) next(); };
+      a.onerror = fail;
+      a.play().catch(fail);
     }
     next();
   }
@@ -2034,14 +2145,19 @@
     'ㅘ':[11.311,11.749], 'ㅙ':[12.428,12.892], 'ㅚ':[13.598,14.07],
     'ㅝ':[14.741,15.203], 'ㅞ':[15.908,16.366], 'ㅟ':[17.042,17.479], 'ㅢ':[18.186,18.53]
   };
+  const EXTRA_JAMO_NAME = {
+    'ㄲ':'쌍기역', 'ㄸ':'쌍디귿', 'ㅃ':'쌍비읍', 'ㅆ':'쌍시옷', 'ㅉ':'쌍지읒',
+    'ㅐ':'애', 'ㅒ':'얘', 'ㅔ':'에', 'ㅖ':'예', 'ㅘ':'와', 'ㅙ':'왜', 'ㅚ':'외',
+    'ㅝ':'워', 'ㅞ':'웨', 'ㅟ':'위', 'ㅢ':'의'
+  };
   const COMPOUND_JONG = {
     'ㄳ':['ㄱ','ㅅ'], 'ㄵ':['ㄴ','ㅈ'], 'ㄶ':['ㄴ','ㅎ'], 'ㄺ':['ㄹ','ㄱ'], 'ㄻ':['ㄹ','ㅁ'],
     'ㄼ':['ㄹ','ㅂ'], 'ㄽ':['ㄹ','ㅅ'], 'ㄾ':['ㄹ','ㅌ'], 'ㄿ':['ㄹ','ㅍ'], 'ㅀ':['ㄹ','ㅎ'], 'ㅄ':['ㅂ','ㅅ']
   };
   const JAMO_CLIP = {};
-  CONSONANTS.forEach(c => { JAMO_CLIP[c.ch] = [c.audio, null]; });
-  VOWELS.forEach(v => { JAMO_CLIP[v.ch] = [v.audio, null]; });
-  Object.keys(EXTRA_JAMO).forEach(k => { JAMO_CLIP[k] = ['audio/extra_jamo.mp3', EXTRA_JAMO[k]]; });
+  CONSONANTS.forEach(c => { JAMO_CLIP[c.ch] = [c.audio, null, c.name]; });
+  VOWELS.forEach(v => { JAMO_CLIP[v.ch] = [v.audio, null, v.name]; });
+  Object.keys(EXTRA_JAMO).forEach(k => { JAMO_CLIP[k] = ['audio/extra_jamo.mp3', EXTRA_JAMO[k], EXTRA_JAMO_NAME[k] || k]; });
 
   function jamoToClips(ch) {
     if (!ch) return [];
@@ -2051,25 +2167,40 @@
 
   function playClipList(list) {
     stopAudio();
+    const seq = audioSeq;
     if (!list.length) return;
-    let idx = 0;
     const rate = slowMode ? 0.72 : 1.0;
+    let idx = 0;
     function next() {
+      if (seq !== audioSeq) return;
       if (idx >= list.length) return;
-      const [src, t] = list[idx++];
+      const [src, t, text] = list[idx++];
       const a = new Audio(src);
       a.playbackRate = rate;
       activeAudio = a;
+      let failed = false;
+      const fail = () => {
+        if (failed || seq !== audioSeq) return;
+        failed = true;
+        if (String(src).startsWith('audio/')) audioClipsMissing = true;
+        if (sliceTimer) { clearTimeout(sliceTimer); sliceTimer = null; }
+        try { a.pause(); } catch {}
+        const afterClip = () => { if (seq === audioSeq) next(); };
+        if (text) playTTSFallback(text, { seq, rate, onDone: afterClip });
+        else afterClip();
+      };
+      a.onerror = fail;
       if (!t) {
-        a.onended = next;
-        a.play().catch(() => {});
+        a.onended = () => { if (seq === audioSeq) next(); };
+        a.play().catch(fail);
         return;
       }
       a.addEventListener('loadedmetadata', () => {
+        if (seq !== audioSeq) return;
         a.currentTime = t[0];
-        a.play().catch(() => {});
+        a.play().catch(fail);
         const ms = Math.max(180, ((t[1] - t[0]) / rate) * 1000 + 25);
-        sliceTimer = setTimeout(() => { try { a.pause(); } catch {} next(); }, ms);
+        sliceTimer = setTimeout(() => { try { a.pause(); } catch {} if (seq === audioSeq) next(); }, ms);
       }, { once: true });
       a.load();
     }
@@ -2091,26 +2222,26 @@
       return;
     }
     // Try live Korean TTS for ALL 11,172 Hangul syllables (냔, 갠, 닭, 맑, etc.)
-    fetch(`api/tts?lang=ko&q=${encodeURIComponent(ch)}`)
-      .then(r => r.json())
-      .then(data => {
-        if (data && data.ok && data.audio) {
-          stopAudio();
-          const a = new Audio(data.audio);
-          a.preservesPitch = true;
-          a.playbackRate = forceRate || (slowMode ? 0.72 : 1.0);
-          activeAudio = a;
-          a.play().catch(() => fallbackJamoSyllable(ch));
-          return;
-        }
-        fallbackJamoSyllable(ch);
-      })
-      .catch(() => fallbackJamoSyllable(ch));
+    stopAudio();
+    const seq = audioSeq;
+    const rate = forceRate || (slowMode ? 0.72 : 1.0);
+    fetchTTSAudio(ch, 'ko').then(url => {
+      if (seq !== audioSeq) return;
+      if (url) {
+        const a = new Audio(url);
+        a.preservesPitch = true;
+        a.playbackRate = rate;
+        activeAudio = a;
+        a.play().catch(() => { if (seq === audioSeq) fallbackJamoSyllable(ch); });
+        return;
+      }
+      fallbackJamoSyllable(ch);
+    });
   }
 
   function fallbackJamoSyllable(ch) {
     const code = ch.charCodeAt(0) - 0xAC00;
-    if (code >= 0 && code < 11172) {
+    if (code >= 0 && code < 11172 && !audioClipsMissing) {
       const ci = Math.floor(code / (21 * 28));
       const ji = Math.floor((code % (21 * 28)) / 28);
       const ki = code % 28;
@@ -2121,7 +2252,8 @@
       ];
       if (list.length) { playClipList(list); return; }
     }
-    playQueue([], ch);
+    // Without bundled clips (or TTS), speak the syllable with the browser's speech synthesis.
+    speakSynth(ch, 'ko', slowMode ? 0.62 : 0.92);
   }
 
   $('speedBtn').addEventListener('click', () => {
@@ -2197,18 +2329,8 @@
   function speakForeignText(text, lang, onDone) {
     if (!text) { if (onDone) onDone(); return; }
     lang = ttsLangCode(lang || 'en');
-    fetch(`api/tts?lang=${encodeURIComponent(lang)}&q=${encodeURIComponent(text)}`)
-      .then(r => r.json())
-      .then(data => {
-        if (!data.ok || !data.audio) { if (onDone) onDone(); return; }
-        stopAudio();
-        const a = new Audio(data.audio);
-        a.playbackRate = slowMode ? 0.72 : 1.0;
-        activeAudio = a;
-        if (onDone) a.onended = onDone;
-        a.play().catch(() => { if (onDone) onDone(); });
-      })
-      .catch(() => { if (onDone) onDone(); });
+    stopAudio();
+    playTTSFallback(text, { lang, onDone });
   }
 
   const NUM_I18N = {
@@ -2330,26 +2452,42 @@
 
   function playTokenSeq(tokens, onDone) {
     stopAudio();
-    const list = tokens.map(tok => SINO_MAP[tok] || NATIVE_MAP[tok]).filter(Boolean);
+    const seq = audioSeq;
+    const list = tokens.map(tok => {
+      const e = SINO_MAP[tok] || NATIVE_MAP[tok];
+      return e ? [e[0], e[1], tok] : null;
+    }).filter(Boolean);
     if (!list.length) { if (onDone) onDone(); return; }
     let idx = 0;
     const rate = slowMode ? 0.72 : 1.0;
     function next() {
+      if (seq !== audioSeq) return;
       if (idx >= list.length) { if (onDone) onDone(); return; }
-      const [src, t] = list[idx++];
+      const [src, t, text] = list[idx++];
       const a = new Audio(src);
       a.playbackRate = rate;
       activeAudio = a;
+      let failed = false;
+      const fail = () => {
+        if (failed || seq !== audioSeq) return;
+        failed = true;
+        if (String(src).startsWith('audio/')) audioClipsMissing = true;
+        if (sliceTimer) { clearTimeout(sliceTimer); sliceTimer = null; }
+        try { a.pause(); } catch {}
+        playTTSFallback(text, { seq, rate, onDone: () => { if (seq === audioSeq) next(); } });
+      };
+      a.onerror = fail;
       if (!t) {
-        a.onended = next;
-        a.play().catch(() => { next(); });
+        a.onended = () => { if (seq === audioSeq) next(); };
+        a.play().catch(fail);
         return;
       }
       a.addEventListener('loadedmetadata', () => {
+        if (seq !== audioSeq) return;
         a.currentTime = t[0];
-        a.play().catch(() => {});
+        a.play().catch(fail);
         const ms = Math.max(180, ((t[1] - t[0]) / rate) * 1000 + 25);
-        sliceTimer = setTimeout(() => { try { a.pause(); } catch {} next(); }, ms);
+        sliceTimer = setTimeout(() => { try { a.pause(); } catch {} if (seq === audioSeq) next(); }, ms);
       }, { once: true });
       a.load();
     }
@@ -2402,13 +2540,8 @@
         const it = NUM_NATIVE[i];
         const fWord = L.n[i];
         const playKo = (after) => {
-          if (it.t) {
-            playAudioSlice(it.src, it.t[0], it.t[1]);
-            if (after) setTimeout(after, 650);
-          } else {
-            playQueue([it.src]);
-            if (after) setTimeout(after, 650);
-          }
+          if (it.t) playAudioSlice(it.src, it.t[0], it.t[1], it.ko, after);
+          else playQueue([it.src], it.ko, after);
         };
         if (numSoundMode === 'foreign') speakForeignText(fWord, numLang);
         else if (numSoundMode === 'both') playKo(() => speakForeignText(fWord, numLang));
@@ -2426,10 +2559,11 @@
         const fWord = L.s[i];
         if (numSoundMode === 'foreign') speakForeignText(fWord, numLang);
         else if (numSoundMode === 'both') {
-          playAudioSlice(it.src, it.t[0], it.t[1]);
-          setTimeout(() => speakForeignText(fWord, numLang), 650);
+          if (it.t) playAudioSlice(it.src, it.t[0], it.t[1], it.ko, () => speakForeignText(fWord, numLang));
+          else playQueue([it.src], it.ko, () => speakForeignText(fWord, numLang));
         } else {
-          playAudioSlice(it.src, it.t[0], it.t[1]);
+          if (it.t) playAudioSlice(it.src, it.t[0], it.t[1], it.ko);
+          else playQueue([it.src], it.ko);
         }
       });
     });
@@ -2493,8 +2627,8 @@
     updateNumPreview();
     ensureNumLang(numLang);
 
-    $('playNativeNumBtn').addEventListener('click', () => playQueue(['audio/num_native.mp3']));
-    $('playSinoNumBtn').addEventListener('click', () => playQueue(['audio/num_sino.mp3']));
+    $('playNativeNumBtn').addEventListener('click', () => playQueue(['audio/num_native.mp3'], NUM_NATIVE.map(n => n.ko).join(', ')));
+    $('playSinoNumBtn').addEventListener('click', () => playQueue(['audio/num_sino.mp3'], NUM_SINO.map(n => n.ko).join(', ')));
   }
 
   function renderChart() {
@@ -2505,7 +2639,7 @@
       b.addEventListener('click', () => {
         activeChartRow = +b.dataset.r;
         renderChart();
-        playQueue([`audio/row_${activeChartRow}.mp3`]);
+        playQueue([`audio/row_${activeChartRow}.mp3`], CHART_ROWS[activeChartRow].join(' '));
       });
     });
 
@@ -2546,7 +2680,7 @@
         const c = +b.dataset.c;
         const v = CHART_JUNG[c];
         $('posterPronounce').textContent = L(`모음 ${v} · ${JAMO_INFO[v] || ''}`, `Vowel ${v} · ${JAMO_INFO[v] || ''}`);
-        playQueue([`audio/v${c}.mp3`]);
+        playQueue([`audio/v${c}.mp3`], (JAMO_INFO[v] || v).split(' ')[0]);
       });
     });
     $('fullChart').querySelectorAll('.hdr-cho').forEach(b => {
@@ -2554,7 +2688,7 @@
         const r = +b.dataset.r;
         const ch = CHART_CHO[r];
         $('posterPronounce').textContent = L(`자음 ${ch} · ${JAMO_INFO[ch] || ''} 한 줄 읽기`, `Consonant ${ch} · ${JAMO_INFO[ch] || ''} — read the row`);
-        playQueue([`audio/row_${r}.mp3`]);
+        playQueue([`audio/row_${r}.mp3`], CHART_ROWS[r].join(' '));
       });
     });
     $('fullChart').querySelectorAll('.mini-cell').forEach(b => {
@@ -2572,7 +2706,7 @@
     });
   }
 
-  $('playRowBtn').addEventListener('click', () => playQueue([`audio/row_${activeChartRow}.mp3`]));
+  $('playRowBtn').addEventListener('click', () => playQueue([`audio/row_${activeChartRow}.mp3`], CHART_ROWS[activeChartRow].join(' ')));
   document.querySelectorAll('.tab').forEach(t => {
     t.addEventListener('click', () => switchTab(t.dataset.tab));
   });
@@ -2587,7 +2721,7 @@
     document.querySelectorAll('#consGrid .jamo-btn, #vowGrid .jamo-btn').forEach(b => {
       b.classList.toggle('selected', b.dataset.ch === item.ch);
     });
-    if (shouldSpeak) playQueue([item.audio]);
+    if (shouldSpeak) playQueue([item.audio], item.name);
   }
 
   function renderJamoGrids() {
@@ -2607,11 +2741,11 @@
     selectJamo(CONSONANTS[0], false);
   }
 
-  $('heroChar').addEventListener('click', () => playQueue([currentJamo.audio]));
-  $('speakJamoBtn').addEventListener('click', () => playQueue([currentJamo.audio]));
+  $('heroChar').addEventListener('click', () => playQueue([currentJamo.audio], currentJamo.name));
+  $('speakJamoBtn').addEventListener('click', () => playQueue([currentJamo.audio], currentJamo.name));
   $('heroWordBtn').addEventListener('click', () => {
-    if (currentJamo.wordAudio) playQueue([currentJamo.wordAudio]);
-    else playQueue([currentJamo.audio]);
+    if (currentJamo.wordAudio) playQueue([currentJamo.wordAudio], currentJamo.word);
+    else playQueue([currentJamo.audio], currentJamo.name);
   });
   $('toWriteFromJamo').addEventListener('click', () => {
     setWriteChar(currentJamo.word.charAt(0));
@@ -3177,7 +3311,11 @@
       const res = await fetch(`api/tts?lang=${encodeURIComponent(lang)}&q=${encodeURIComponent(text)}`);
       const data = await res.json();
       if (!data.ok || !data.audio) {
-        $('en2koStatus').textContent = data.error || L('음성을 불러오지 못했습니다.', 'Could not load audio.');
+        if (speakSynth(text, lang, slowMode ? 0.62 : 0.92)) {
+          $('en2koStatus').textContent = L(`"${text}" 재생 완료 (${slowMode ? '천천히' : '보통 속도'})`, `"${text}" played (${slowMode ? 'slow' : 'normal speed'})`);
+        } else {
+          $('en2koStatus').textContent = data.error || L('음성을 불러오지 못했습니다.', 'Could not load audio.');
+        }
         return;
       }
       if (ttsAudio) {
@@ -3188,7 +3326,11 @@
       await ttsAudio.play();
       $('en2koStatus').textContent = L(`"${text}" 재생 완료 (${slowMode ? '천천히' : '보통 속도'})`, `"${text}" played (${slowMode ? 'slow' : 'normal speed'})`);
     } catch {
-      $('en2koStatus').textContent = L('보기 전용 링크에서는 음성 재생이 제한됩니다. 피클 앱에서 열어 주세요.', 'Audio playback is limited on the view-only link. Open the Pickle app.');
+      if (speakSynth(text, lang, slowMode ? 0.62 : 0.92)) {
+        $('en2koStatus').textContent = L(`"${text}" 재생 완료 (${slowMode ? '천천히' : '보통 속도'})`, `"${text}" played (${slowMode ? 'slow' : 'normal speed'})`);
+      } else {
+        $('en2koStatus').textContent = L('보기 전용 링크에서는 음성 재생이 제한됩니다. 피클 앱에서 열어 주세요.', 'Audio playback is limited on the view-only link. Open the Pickle app.');
+      }
     }
   }
 

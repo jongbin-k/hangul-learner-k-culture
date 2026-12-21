@@ -97,6 +97,8 @@ python serve.py
 
 The 71 pre-rendered `audio/*.mp3` clips are **intentionally not included** in this public repository (the redistribution terms of the Apple speech-synthesis output were a concern). Pronunciation is provided live at runtime by `GET /api/tts` (requires the Flask backend and network access). `audio/` is listed in `.gitignore` so such clips are never committed by accident.
 
+If `audio/` is absent (the default checkout), any clip that fails to load automatically falls back to `GET /api/tts` for the same Korean text, and then to the browser's `speechSynthesis` if the backend is unreachable. If you place your own `audio/` clips locally, they are tried first.
+
 #### Dictionary API key (표준국어대사전 Open API)
 
 The dictionary search needs a free **Open API key** from the National Institute of Korean Language (표준국어대사전, `https://stdict.korean.go.kr/openapi/openApiInfo.do`; also listed on 공공데이터포털 as `https://www.data.go.kr/data/3057780/openapi.do`). Enter it in the app's 표준사전 key field (saved through `POST /api/dict_key`), or place it in `$DATA_DIR/config.json` as `{"dict_key": "<your-key>"}`. **No API key is included in this repository** — never commit `config.json`.
@@ -243,6 +245,8 @@ python serve.py
 ### 음성 파일(`audio/`) 안내
 
 미리 녹음한 `audio/*.mp3` 71개는 **공개 저장소에 넣지 않았습니다**(Apple 음성 합성 결과물의 재배포 약관을 확인하지 못해 제외). 발음은 실행 중 `GET /api/tts`로 실시간으로 제공됩니다(Flask 백엔드와 인터넷 연결 필요). `audio/`는 `.gitignore`에 넣어 실수로 커밋되지 않게 했습니다.
+
+`audio/` 폴더가 없으면(기본 체크아웃) 불러오지 못한 소리는 같은 한국어 글자로 `GET /api/tts` 실시간 발음을 자동으로 대신 재생하고, 백엔드에 연결할 수 없으면 브라우저 `speechSynthesis`로 넘어갑니다. 직접 만든 `audio/` 클립을 폴더에 넣어 두면 그 소리를 먼저 재생합니다.
 
 #### 표준국어대사전 오픈 API 인증키
 
