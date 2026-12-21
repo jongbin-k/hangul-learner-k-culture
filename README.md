@@ -1,0 +1,306 @@
+# 한글 배우기 · 자모·조합·따라읽기·사전
+### Learn Hangul — Jamo, Syllable Builder, Read-Along & Dictionary
+
+A free **30-language Hangul and Korean culture learning web app** for foreigners, multilingual families, low-literacy learners and children — built so that anyone can learn Hangul the way a 3–4 year old first learns it: easily, comfortably and with sound.
+
+> Inspired by **Baekbeom Kim Koo (백범 김구)** — “The power of high culture” (《백범일지》) — and by **Ahn Jung-geun (안중근)** — peace (《동양평화론》).
+
+**Author / 제작자: 종빈 (Jongbin)**
+
+**Repository / 저장소:** https://github.com/jongbin-k/hangul-learner-k-culture
+
+[English](#english) · [한국어](#한국어) · [Attribution & License](ATTRIBUTION_AND_LICENSE.md) · [License (MIT)](LICENSE)
+
+---
+
+## English
+
+### What is this?
+
+`한글 배우기 · 자모·조합·따라읽기·사전` is a single-page web app (`index.html`) backed by a small Flask JSON API (`app.py`). It teaches Hangul from the very first consonant to 10,000 vocabulary words, and connects the learner to an encyclopedia of Korean culture (K-Food, K-Pop, K-Beauty, K-Places, visitor experiences and “World-Class Korea”).
+
+The interface switches between **30 languages** (English is the built-in English baseline for every tab, button, placeholder and banner; other languages are translated at runtime). Korean children, foreign learners and Korean-heritage families can all use the same app.
+
+### Features (verified from the source)
+
+| # | Tab | What it does |
+|---|-----|--------------|
+| 1 | **가갸표 · Chart** | 140 rainbow 3-D combinations (14 consonants × 10 vowels) with tap-to-hear audio, jamo names and romanization. |
+| 2 | **자음·모음 · Jamo** | 14 consonants and 10 vowels with pronunciation tips, example words and audio (live pronunciation via `GET /api/tts`; see “Note on audio files” below). |
+| 3 | **글자 만들기 · Syllable Builder** | Combine initial / medial / final consonants. **Basic / Advanced mode** (Basic: 14 vowels + single final consonants; Advanced: compound vowels ㅘ~ㅢ + 11 double final consonants). Vowels are ordered **아야어여오요우유으이**. Live pronunciation for all **11,172** Hangul syllables via `GET /api/tts`, a **0.7× slow-playback** toggle, and a **KS X 1001 2,350 common-syllable badge**. |
+| 4 | **숫자 읽기 · Numbers** | Native Korean (순우리말), Sino-Korean (한자어) and digit-by-digit reading; type any number; listen in Korean, your language, or both; labels in 30 languages via `GET /api/num_labels`. |
+| 5 | **그림 낱말 · Picture Words** | **10,000 Korean words** (0 duplicates) across **11 categories**, with server-side pagination (**50 per page**) and Korean/English search via `GET /api/words`. Live pronunciation via `GET /api/tts`; 105-word offline fallback on static hosting. |
+| 6 | **표준사전 · Standard Korean Dictionary** | Live search of the **표준국어대사전 (Standard Korean Dictionary) Open API**; polite endings fall back to the base form (e.g. 안녕하세요 → 안녕하다); a foreign word is translated to Korean first; definitions are translated into the selected language. |
+| 7 | **세계↔한글 · World ↔ Hangul** | Two-way translation and Hangul pronunciation for 30 languages with auto-detect: foreign text → Hangul spelling, meaning and pronunciation; Korean text → the selected language and its pronunciation (`GET /api/en2ko`). |
+| 8 | **K-문화 · K-Culture** | A full Korean-culture encyclopedia — see the table below. |
+| 9 | **따라 쓰기 · Handwriting Tracing** | Finger/stylus tracing of 16 letters (가~하, 한, 글) with a guide stroke, pronunciation, clear and next controls. |
+
+**30 languages:** English, 한국어, 日本語, 中文 简体, 中文 繁體, Tiếng Việt, ไทย, Bahasa Indonesia, Español, Français, Deutsch, Italiano, Português, Русский, العربية, हिन्दी, Türkçe, Polski, Nederlands, Svenska, Українська, Bahasa Melayu, Filipino, မြန်မာ, ខ្មែរ, Oʻzbekcha, Монгол, नेपाली, বাংলা, فارسی. Static UI text carries an English baseline (`data-en`, `data-en-html`, `data-en-ph`, `data-en-title`); non-English/Korean languages are machine-translated through `POST /api/translate_batch`.
+
+#### K-Culture content (all counts verified in `index.html`)
+
+| Section | Count | Notes |
+|---------|------:|-------|
+| **K-Food** | **118** | Photo-style guide built from 4 AI-generated collage sprite sheets (`kfood_pack_1–4.jpg`): Korean full-course meals, Myeongdong street food, regional specialties, Korean/English descriptions and romanization. |
+| **K-Pop** | **33** | Curated song cards with **Apple Music 30-second previews** and “Listen on Apple Music” links; artist search loads an artist's released tracks (up to 200) through `GET /api/kpop_search` (iTunes Search API). |
+| **K-Beauty** | **36** + **16 brands / 64 products** | Skincare, cleansing, makeup, hair/body terms; 16 Olive Young brand pages with 64 signature products and official Olive Young search links. |
+| **K-Places** | **45** | Royal palaces at night (9), Andong · UNESCO heritage (9), Seoul (9), Busan · Gyeongju (6), nationwide coast & nature (12) — including the royal-palace night tour, Andong UNESCO heritage, and Haedong Yonggungsa & coastal spots. Also 8 viral 4K/8K videos and official tourism channels. |
+| **Korea Experiences** | **5** | Same-day medical care, express glasses, skin/aesthetic care, hair salon service, makeup & personal color — each with tips and useful Korean phrases. |
+| **World-Class Korea** | **15 fields · 50 videos** | Where Korea ranks #1 in the world, grouped into 3 parts (great history / sports champions / global K-culture: martial arts · dance · esports), with English captions on every video link. |
+
+The golden banner at the top quotes Baekbeom Kim Koo's “The power of high culture” and Ahn Jung-geun's peace, in Korean and English (translated for other languages at runtime).
+
+### Quick start (local)
+
+Requirements: Python 3 with `flask` and `requests`. This repository already has the app files at its root (`app.py`, `index.html`, `serve.py`, `*.jpg`) together with the documentation; the paths below assume that repository root. (The pre-rendered `audio/` clips are not included — see “Note on audio files” below.)
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install flask requests
+
+# Keep runtime data (config.json, culture_posts.db, num_labels_*.json) out of the source tree
+export DATA_DIR=./data
+mkdir -p "$DATA_DIR"
+```
+
+`app.py` defines only the JSON API (it has no static route and no `app.run()`); the Pickle mini-app runtime serves `index.html` and the static assets and routes `api/*` to Flask. For local use, save this small wrapper next to `app.py` as `serve.py` — it does not modify `app.py`, and it serves **only** `index.html`, `audio/` and the image files (never `app.py`, `config.json` or `data/`):
+
+```python
+# serve.py — local development wrapper (safe static serving; app.py is untouched)
+from flask import abort, send_from_directory
+from app import app
+
+@app.get("/")
+def home():
+    return send_from_directory(".", "index.html")
+
+@app.get("/<path:path>")
+def asset(path):
+    if path == "index.html":
+        return send_from_directory(".", path)
+    if path.startswith("audio/") and ".." not in path:
+        return send_from_directory(".", path)
+    if "/" not in path and path.lower().endswith((".jpg", ".jpeg", ".png")):
+        return send_from_directory(".", path)
+    abort(404)
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000)
+```
+
+```bash
+python serve.py
+# open http://127.0.0.1:5000
+```
+
+### Note on audio files (`audio/`)
+
+The 71 pre-rendered `audio/*.mp3` clips are **intentionally not included** in this public repository (the redistribution terms of the Apple speech-synthesis output were a concern). Pronunciation is provided live at runtime by `GET /api/tts` (requires the Flask backend and network access). `audio/` is listed in `.gitignore` so such clips are never committed by accident.
+
+#### Dictionary API key (표준국어대사전 Open API)
+
+The dictionary search needs a free **Open API key** from the National Institute of Korean Language (표준국어대사전, `https://stdict.korean.go.kr/openapi/openApiInfo.do`; also listed on 공공데이터포털 as `https://www.data.go.kr/data/3057780/openapi.do`). Enter it in the app's 표준사전 key field (saved through `POST /api/dict_key`), or place it in `$DATA_DIR/config.json` as `{"dict_key": "<your-key>"}`. **No API key is included in this repository** — never commit `config.json`.
+
+#### External services used at runtime
+
+| Service | Used for | Note |
+|---------|----------|------|
+| 표준국어대사전 Open API (국립국어원) | Dictionary search (`/api/dict`) | Requires the user's own free key. |
+| Google Translate web endpoints (`translate.googleapis.com/translate_a/single`, fallback `clients5.google.com/translate_a/t`) | UI translation, dictionary definitions, number labels, two-way translation | Unofficial, keyless endpoints used by `app.py` (`_translate_any`), with automatic fallback when rate-limited (HTTP 429). For a large public deployment, plan for an official translation API. |
+| Google Translate TTS (`translate.google.com/translate_tts`) | Live pronunciation of any syllable or sentence (`/api/tts`) | Same caveat as above. No pre-rendered `audio/*.mp3` clips are shipped in this repository, so pronunciation comes from this live endpoint. |
+| iTunes Search API (`itunes.apple.com`) | K-Pop artist discography search (`/api/kpop_search`) | Returns track metadata and `previewUrl`; links open Apple Music. |
+| Apple Music previews (`preview/apple/us/{trackId}.m4a`) | 30-second K-Pop previews | On the hosted mini-app this path is served by the platform. When self-hosting, add a small route that looks up the track's `previewUrl` via the iTunes API and streams it (or rely on the per-track “Listen on Apple Music” link). |
+
+### Pickle view-only link vs. full Flask hosting
+
+On the Pickle **view-only link** (`pickle.com/m/...`) the backend does not run, so only the static UI, the image assets and the 105-word offline word list are available. The following dynamic features need the Flask backend:
+
+- `POST /api/translate_batch` — 30-language UI and K-Culture translation
+- `GET /api/words` — 10,000-word catalog, 50-per-page pagination and search
+- `GET /api/dict` — Standard Korean Dictionary search
+- `GET /api/tts` — live pronunciation of all 11,172 syllables and text
+- `GET /api/en2ko` — two-way World ↔ Hangul translation / phonetic conversion
+- `GET /api/num_labels` — 30-language number labels
+- `GET /api/kpop_search` — up to 200 released tracks per artist
+- `GET/POST/DELETE /api/culture_posts` — community K-Food / K-Beauty posts (SQLite)
+
+Hosting the full Flask app (for example on a small server or PaaS) gives every feature. Remember to set `DATA_DIR` to a writable folder and keep it out of the repository.
+
+### Repository layout
+
+```
+.
+├── app.py                   # Flask JSON API (11 API paths)
+├── index.html               # Single-file front end (HTML + CSS + JS, 9 tabs, 30 languages)
+├── serve.py                 # Local dev wrapper (safe static serving; app.py untouched)
+├── kfood_pack_1–4.jpg       # K-Food 118 (AI-generated collage sprite sheets, 6×6 ×3 + 3×3 ×1)
+├── kbeauty_all.jpg          # K-Beauty 36 (6×6 sprite)
+├── kplace_all.jpg           # K-Places: Seoul / Busan / Gyeongju (6×3 sprite)
+├── kpalace_night.jpg        # K-Places: royal palaces at night (3×3)
+├── kplace_andong.jpg        # K-Places: Andong UNESCO heritage
+├── kplace_coastal.jpg       # K-Places: coast & nature
+├── README.md                # this file
+├── ATTRIBUTION_AND_LICENSE.md
+├── DATA_GO_KR_DRAFT.md
+├── LICENSE                  # MIT (original code; third-party data: see ATTRIBUTION_AND_LICENSE.md)
+└── .gitignore               # excludes config.json, data/, audio/, .mini-apps/, etc.
+```
+
+`audio/` (71 pre-rendered MP3 clips) is intentionally not included — see “Note on audio files (`audio/`)” above. Runtime files (not shipped, created automatically): `$DATA_DIR/config.json`, `$DATA_DIR/culture_posts.db`, `$DATA_DIR/num_labels_<lang>.json`.
+
+### Attribution and license
+
+- The vocabulary catalog, dictionary data and other third-party content are credited in **[ATTRIBUTION_AND_LICENSE.md](ATTRIBUTION_AND_LICENSE.md)**. In short: the 10,000-word catalog combines original entries with public datasets from the National Institute of Korean Language (KOGL Type 1) and CC BY-SA 4.0 / CC BY-SA 2.0 KR data — **the adapted word list must stay under CC BY-SA 4.0 with its attribution and share-alike notice** when redistributed.
+- Original code, text and documentation: © 2026 **종빈 (Jongbin)**, released under the **MIT License** (see [LICENSE](LICENSE)). The MIT License covers the original code only; the third-party data keeps its own licenses — in particular, the adapted 10,000-word list stays under CC BY-SA 4.0 with its attribution and share-alike notice.
+- Food, place and beauty images are **AI-generated collage illustrations**, not photographs; YouTube videos are external links only; Apple Music previews are 30-second promotional previews. See ATTRIBUTION_AND_LICENSE.md for details.
+
+### Author
+
+**종빈 (Jongbin)** — creator and maintainer.
+
+---
+
+## 한국어
+
+### 소개
+
+`한글 배우기 · 자모·조합·따라읽기·사전`은 단일 페이지 웹 앱(`index.html`)과 작은 Flask JSON API(`app.py`)로 이루어진 무료 학습 앱입니다. 첫 자음부터 10,000개 낱말까지 한글을 익히고, 이어서 K-푸드·K-팝·K-뷰티·K-명소·한국 체험·세계 1위 한국까지 담은 한국 문화 백과로 이어집니다.
+
+외국인, 다문화 가정, 문맹인, 어린이가 **3~4세 아이가 처음 한글을 배우듯** 쉽고 편하게, 소리와 함께 배울 수 있도록 만들었습니다. 화면은 **30개국 언어**로 전환할 수 있으며(모든 탭·버튼·안내문·배너에 영어 기준 문안이 들어 있고, 한국어·영어 외 언어는 실행 중 자동 번역), 백범 김구 선생의 “높은 문화의 힘”(《백범일지》)과 안중근 의사의 평화 정신(《동양평화론》)을 황금색 배너에 담았습니다.
+
+**제작자: 종빈 (Jongbin)**
+
+### 주요 기능 (소스에서 확인한 실제 수치)
+
+| # | 탭 | 기능 |
+|---|----|------|
+| 1 | **가갸표** | 무지개 입체 가갸표 140자(자음 14 × 모음 10). 누르면 소리와 함께 자모 이름·로마자가 표시됩니다. |
+| 2 | **자음·모음** | 자음 14개, 모음 10개의 발음 팁·예시 낱말·소리(실행 중 `GET /api/tts` 실시간 발음). |
+| 3 | **글자 만들기** | 초성·중성·종성 조합. **기초/고급 모드**(기초: 14모음+단받침, 고급: 복합모음 ㅘ~ㅢ+겹받침 11개), 모음은 **아야어여오요우유으이** 순서. **11,172자** 전부를 `GET /api/tts`로 실시간 발음, **0.7× 느리게 듣기** 토글, **KS X 1001 표준 2,350자 상용 글자 배지**. |
+| 4 | **숫자 읽기** | 순우리말·한자어·한 자리씩 읽기, 숫자 직접 입력, `한국어 / 선택 언어 / 둘 다` 듣기, 30개국 언어 라벨(`GET /api/num_labels`). |
+| 5 | **그림 낱말** | **10,000개**(중복 0) **11개 분류**, 서버 페이지네이션(**50개씩**)과 한·영 검색(`GET /api/words`). 실행 중 실시간 발음(`GET /api/tts`), 정적 호스팅에서는 105개 오프라인 목록. |
+| 6 | **표준사전** | **표준국어대사전 오픈 API** 실시간 검색. `안녕하세요`처럼 어미가 붙은 말은 기본형(`안녕하다`)으로 되돌려 찾고, 외국어를 넣으면 먼저 한국어로 번역해 검색하며, 뜻풀이를 선택 언어로 번역해 보여 줍니다. |
+| 7 | **세계↔한글** | 30개국 언어와 자동 감지 양방향 변환·한글 표기: 외국어 → 한글 표기·뜻·발음, 한국어 → 그 나라 말과 발음(`GET /api/en2ko`). |
+| 8 | **K-문화** | 아래 표의 한국 문화 백과. |
+| 9 | **따라 쓰기** | 가~하, 한, 글 16글자를 손가락으로 따라 쓰는 캔버스. 가이드 획, 발음 듣기, 지우기, 다음 글자. |
+
+**30개국 언어:** English, 한국어, 日本語, 中文 简体, 中文 繁體, Tiếng Việt, ไทย, Bahasa Indonesia, Español, Français, Deutsch, Italiano, Português, Русский, العربية, हिन्दी, Türkçe, Polski, Nederlands, Svenska, Українська, Bahasa Melayu, Filipino, မြန်မာ, ខ្មែរ, Oʻzbekcha, Монгол, नेपाली, বাংলা, فارسی. 고정 UI 문안은 영어 기준(`data-en`, `data-en-html`, `data-en-ph`, `data-en-title`)을 두고, 한국어·영어 외 언어는 `POST /api/translate_batch`로 번역합니다.
+
+#### K-문화 콘텐츠 (모두 `index.html`에서 확인한 수치)
+
+| 구분 | 수 | 내용 |
+|------|---:|------|
+| **K-푸드** | **118** | AI 삽화 콜라주 4장(`kfood_pack_1~4.jpg`)으로 만든 도감. 한정식, 명동 길거리 음식, 지역 별미 등 한국어·영어 설명과 로마자 표기. |
+| **K-팝** | **33** | **Apple Music 30초 미리듣기**와 “Apple Music에서 듣기” 링크가 달린 대표곡 카드. 가수 검색은 `GET /api/kpop_search`(iTunes Search API)로 발매곡을 최대 200곡까지 불러옵니다. |
+| **K-뷰티** | **36** + **브랜드 16곳·64종** | 스킨케어·클렌징·메이크업·헤어/바디 용어 36종, 올리브영 브랜드관 16곳과 대표 제품 64종, 공식 올리브영 검색 링크. |
+| **K-명소** | **45** | 고궁 야간 개장(9), 안동·유네스코 유산(9), 서울(9), 부산·경주(6), 전국 바다·자연(12) — 고궁 야간 투어, 안동 유네스코 유산, 해동용궁사와 바다 명소 포함. 인기 4K·8K 영상 8편과 공식 관광 채널 안내도 포함. |
+| **한국 체험** | **5** | 당일 병원·의료, 초고속 안경, 피부·성형, 미용실 서비스, 화장·퍼스널 컬러 — 팁과 바로 쓰는 한국어 표현. |
+| **세계 1위 한국** | **15대 분야 · 영상 50편** | 한국이 세계 1등인 15개 분야, 역사·스포츠·K-무예/댄스/e스포츠 3부작으로 묶은 영상 50편(모든 링크에 영어 한 줄 설명). |
+
+### 로컬 실행 방법
+
+준비물: Python 3, `flask`, `requests`. 이 저장소 루트에 앱 파일(`app.py`, `index.html`, `serve.py`, `*.jpg`)과 문서가 이미 함께 들어 있습니다. 아래 경로는 그 저장소 루트 기준입니다. (미리 녹음한 `audio/` 묶음은 들어 있지 않습니다 — 아래 “음성 파일(`audio/`) 안내” 참고.)
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install flask requests
+
+# 실행 중 생기는 파일(config.json, culture_posts.db, num_labels_*.json)을 소스 폴더 밖으로
+export DATA_DIR=./data
+mkdir -p "$DATA_DIR"
+```
+
+`app.py`는 JSON API만 정의하고 정적 파일 라우트나 `app.run()`은 들어 있지 않습니다. 피클 미니앱 실행 환경은 `index.html`과 정적 파일을 직접 제공하고 `api/*`만 Flask로 넘깁니다. 로컬에서는 `app.py` 옆에 아래 `serve.py`를 만들어 쓰면 `app.py`를 고치지 않고도 한 주소에서 프런트와 API를 함께 띄울 수 있습니다. 이 래퍼는 `index.html`, `audio/`, 이미지 파일만 제공하고 `app.py`·`config.json`·`data/`는 노출하지 않습니다.
+
+```python
+# serve.py — 로컬 실행용 래퍼 (app.py는 그대로 둡니다)
+from flask import abort, send_from_directory
+from app import app
+
+@app.get("/")
+def home():
+    return send_from_directory(".", "index.html")
+
+@app.get("/<path:path>")
+def asset(path):
+    if path == "index.html":
+        return send_from_directory(".", path)
+    if path.startswith("audio/") and ".." not in path:
+        return send_from_directory(".", path)
+    if "/" not in path and path.lower().endswith((".jpg", ".jpeg", ".png")):
+        return send_from_directory(".", path)
+    abort(404)
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000)
+```
+
+```bash
+python serve.py
+# 브라우저에서 http://127.0.0.1:5000 열기
+```
+
+### 음성 파일(`audio/`) 안내
+
+미리 녹음한 `audio/*.mp3` 71개는 **공개 저장소에 넣지 않았습니다**(Apple 음성 합성 결과물의 재배포 약관을 확인하지 못해 제외). 발음은 실행 중 `GET /api/tts`로 실시간으로 제공됩니다(Flask 백엔드와 인터넷 연결 필요). `audio/`는 `.gitignore`에 넣어 실수로 커밋되지 않게 했습니다.
+
+#### 표준국어대사전 오픈 API 인증키
+
+표준사전 검색에는 국립국어원 표준국어대사전 오픈 API의 무료 인증키가 필요합니다(`https://stdict.korean.go.kr/openapi/openApiInfo.do`, 공공데이터포털 `https://www.data.go.kr/data/3057780/openapi.do`). 앱의 표준사전 인증키 입력란(`POST /api/dict_key`)에 넣거나 `$DATA_DIR/config.json`에 `{"dict_key": "<인증키>"}`로 저장하면 됩니다. **이 저장소에는 어떤 인증키도 들어 있지 않으며**, `config.json`은 절대 커밋하지 마세요.
+
+#### 실행 중 쓰는 외부 서비스
+
+| 서비스 | 쓰임 | 참고 |
+|--------|------|------|
+| 표준국어대사전 오픈 API(국립국어원) | 표준사전 검색(`/api/dict`) | 사용자의 무료 인증키 필요. |
+| Google 번역 웹 엔드포인트(`translate.googleapis.com/translate_a/single`, 대체 `clients5.google.com/translate_a/t`) | UI 번역, 사전 뜻풀이 번역, 숫자 라벨, 양방향 번역 | `app.py`의 `_translate_any`가 쓰는 비공식·무키 엔드포인트이며, 429 제한 시 자동으로 대체 경로를 탑니다. 대규모 공개 서비스라면 정식 번역 API를 검토하세요. |
+| Google 번역 TTS(`translate.google.com/translate_tts`) | 아무 글자·문장이나 실시간 발음(`/api/tts`) | 위와 같은 참고 사항. 이 저장소에는 묶음 `audio/*.mp3`가 들어 있지 않아 발음이 모두 이 실시간 경로로 제공됩니다. |
+| iTunes Search API(`itunes.apple.com`) | K-팝 가수 발매곡 검색(`/api/kpop_search`) | 곡 정보와 `previewUrl`을 돌려주며, 링크는 Apple Music으로 연결됩니다. |
+| Apple Music 미리듣기(`preview/apple/us/{trackId}.m4a`) | K-팝 30초 미리듣기 | 피클 호스팅 환경이 제공하는 경로입니다. 직접 호스팅할 때는 iTunes API에서 `previewUrl`을 받아 스트리밍하는 라우트를 하나 추가하거나, 곡마다 이미 있는 “Apple Music에서 듣기” 링크를 쓰면 됩니다. |
+
+### 피클 보기 전용 링크와 전체 Flask 호스팅의 차이
+
+피클 **보기 전용 링크**(`pickle.com/m/...`)에서는 백엔드가 돌지 않아 고정 UI, 묶음 소리, 105개 오프라인 낱말만 보입니다. 아래 동적 기능은 Flask 백엔드가 있어야 동작합니다.
+
+- `POST /api/translate_batch` — 30개국 UI·K-문화 번역
+- `GET /api/words` — 10,000개 낱말 목록, 50개씩 페이지네이션·검색
+- `GET /api/dict` — 표준국어대사전 검색
+- `GET /api/tts` — 11,172자와 문장의 실시간 발음
+- `GET /api/en2ko` — 세계↔한글 양방향 번역·한글 표기 변환
+- `GET /api/num_labels` — 30개국 숫자 라벨
+- `GET /api/kpop_search` — 가수별 발매곡 최대 200곡 검색
+- `GET/POST/DELETE /api/culture_posts` — K-푸드·K-뷰티 이용자 글(SQLite)
+
+전체 Flask 앱을 호스팅하면(작은 서버나 PaaS 등) 모든 기능이 살아납니다. `DATA_DIR`은 쓰기 가능한 폴더로 지정하고 저장소에는 넣지 마세요.
+
+### 저장소 구성
+
+```
+.
+├── app.py                   # Flask JSON API (API 경로 11개)
+├── index.html               # 단일 파일 프런트 (HTML+CSS+JS, 탭 9개, 30개국 언어)
+├── serve.py                 # 로컬 실행용 래퍼 (안전한 정적 제공, app.py는 그대로)
+├── kfood_pack_1–4.jpg       # K-푸드 118 (AI 삽화 콜라주 스프라이트 6×6 ×3 + 3×3 ×1)
+├── kbeauty_all.jpg          # K-뷰티 36 (6×6 스프라이트)
+├── kplace_all.jpg           # K-명소: 서울·부산·경주 (6×3 스프라이트)
+├── kpalace_night.jpg        # K-명소: 고궁 야간 (3×3)
+├── kplace_andong.jpg        # K-명소: 안동 유네스코 유산
+├── kplace_coastal.jpg       # K-명소: 바다·자연
+├── README.md                # 이 문서
+├── ATTRIBUTION_AND_LICENSE.md
+├── DATA_GO_KR_DRAFT.md
+├── LICENSE                  # MIT (원본 코드; 제3자 데이터는 ATTRIBUTION_AND_LICENSE.md 참고)
+└── .gitignore               # config.json, data/, audio/, .mini-apps/ 등 제외
+```
+
+`audio/`(미리 녹음한 MP3 71개)는 공개 저장소에 넣지 않았습니다 — 위 “음성 파일(`audio/`) 안내” 참고. 실행 중 자동으로 생기는 파일(배포 대상 아님): `$DATA_DIR/config.json`, `$DATA_DIR/culture_posts.db`, `$DATA_DIR/num_labels_<언어>.json`.
+
+### 출처와 라이선스
+
+- 낱말 목록과 사전 데이터 등 외부 자료의 출처는 **[ATTRIBUTION_AND_LICENSE.md](ATTRIBUTION_AND_LICENSE.md)**에 정리했습니다. 요약하면 10,000개 낱말은 자체 큐레이션 1,284개와 국립국어원 공공데이터(공공누리 제1유형), CC BY-SA 4.0 / CC BY-SA 2.0 KR 자료를 합친 것이므로, **가공한 낱말 목록을 다시 배포할 때는 출처 표시와 동일조건변경허락(CC BY-SA 4.0) 고지를 함께 해야 합니다.**
+- 자체 제작 코드·문서: © 2026 **종빈 (Jongbin)**, **MIT 라이선스**([LICENSE](LICENSE)). MIT는 원본 코드에만 적용되고, 제3자 데이터는 각자의 라이선스를 따릅니다. 가공한 10,000개 낱말 목록은 출처 표시·동일조건변경허락 고지와 함께 CC BY-SA 4.0으로 유지됩니다.
+- 음식·명소·뷰티 이미지는 실제 사진이 아니라 **AI로 만든 콜라주 삽화**이고, 유튜브 영상은 외부 링크만 연결하며, Apple Music 미리듣기는 30초 홍보용 미리듣기입니다. 자세한 내용은 ATTRIBUTION_AND_LICENSE.md를 보세요.
+
+### 제작자
+
+**종빈 (Jongbin)** — 제작·관리.

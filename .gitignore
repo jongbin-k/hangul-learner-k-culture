@@ -1,0 +1,18 @@
+# --- Secrets and runtime data — NEVER commit ---
+config.json
+.mini-apps/
+*.db
+data/
+.env
+num_labels_*.json
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+
+# --- Pre-rendered audio clips (intentionally omitted from the public repo) ---
+audio/
+
+# --- OS / editor ---
+.DS_Store
