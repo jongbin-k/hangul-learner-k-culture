@@ -44,7 +44,7 @@ The interface switches between **30 languages** (English is the built-in English
 | **K-Food** | **118** | Photo-style guide built from 4 AI-generated collage sprite sheets (`kfood_pack_1–4.jpg`): Korean full-course meals, Myeongdong street food, regional specialties, Korean/English descriptions and romanization. |
 | **K-Pop** | **33** + **20 videos** | Curated song cards with **Apple Music 30-second previews** and “Listen on Apple Music” links; **20 static YouTube MV links**, **8 group filter chips** and a **live instant search bar** (filters picks and videos as you type). **128 verified artists** for one-tap discography search (Top 12 visible + collapsible drawer; 국악·퓨전 lists only 송소희 · 이날치); full discography up to 200 tracks through `GET /api/kpop_search` (iTunes Search API). |
 | **K-Beauty** | **36** + **16 brands / 64 products** | Skincare, cleansing, makeup, hair/body terms; 16 Olive Young brand pages with 64 signature products and official Olive Young search links. |
-| **K-Places** | **45** | Royal palaces at night (9), Andong · UNESCO heritage (9), Seoul (9), Busan · Gyeongju (6), nationwide coast & nature (12) — including the royal-palace night tour, Andong UNESCO heritage, and Haedong Yonggungsa & coastal spots. Also 8 viral 4K/8K videos and official tourism channels. |
+| **K-Places** | **63** | Royal palaces at night (9), **FREE light shows & hot spots** (9 — Starfield Library COEX, DDP Seoul Light, Cheonggyecheon lantern festival, Gwangjang Market, Ikseon-dong, National Museum of Korea and more), **folk, theme & classics** (9 — Korean Folk Village, Everland, Lotte World, Cheomseongdae, Haeinsa, Mungyeong Saejae, Dae Jang Geum Park, Cheonjiyeon Waterfall, Dongpirang Mural Village), Andong · UNESCO heritage (9), Seoul (9), Busan · Gyeongju (6), nationwide coast & nature (12). Also 8 viral 4K/8K videos and official tourism channels. |
 | **Korea Experiences** | **5** | Same-day medical care, express glasses, skin/aesthetic care, hair salon service, makeup & personal color — each with tips and useful Korean phrases. |
 | **World-Class Korea** | **15 fields · 50 videos** | Where Korea ranks #1 in the world, grouped into 3 parts (great history / sports champions / global K-culture: martial arts · dance · esports), with English captions on every video link. |
 
@@ -140,9 +140,9 @@ Hosting the full Flask app (for example on a small server or PaaS) gives every f
 ├── kfood_pack_1–4.jpg       # K-Food 118 (AI-generated collage sprite sheets, 6×6 ×3 + 3×3 ×1)
 ├── kbeauty_all.jpg          # K-Beauty 36 (6×6 sprite)
 ├── kplace_all.jpg           # K-Places: Seoul / Busan / Gyeongju (6×3 sprite)
-├── kpalace_night.jpg        # K-Places: royal palaces at night (3×3)
-├── kplace_andong.jpg        # K-Places: Andong UNESCO heritage
-├── kplace_coastal.jpg       # K-Places: coast & nature
+├── kplace_heritage_nature.jpg # K-Places: Andong UNESCO heritage + coast & nature (6×3 sprite)
+├── kplace_night_hot.jpg     # K-Places: royal palaces at night + FREE light shows & hot spots (6×3 sprite)
+├── kplace_folk_theme.jpg    # K-Places: folk, theme & classics (3×3 sprite)
 ├── README.md                # this file
 ├── ATTRIBUTION_AND_LICENSE.md
 ├── DATA_GO_KR_DRAFT.md
@@ -199,7 +199,7 @@ Hosting the full Flask app (for example on a small server or PaaS) gives every f
 | **K-푸드** | **118** | AI 삽화 콜라주 4장(`kfood_pack_1~4.jpg`)으로 만든 도감. 한정식, 명동 길거리 음식, 지역 별미 등 한국어·영어 설명과 로마자 표기. |
 | **K-팝** | **33** + **영상 20** | **Apple Music 30초 미리듣기**와 “Apple Music에서 듣기” 링크가 달린 대표곡 카드, **정적 YouTube 공식 영상 20편**, **그룹 필터 칩 8개**, **실시간 즉시 검색창**(입력하는 대로 추천곡·영상이 함께 걸러짐). **검증된 아티스트 128명** 원터치 디스코그래피 검색(상위 12개 항상 표시 + 전체 펼치기 서랍, 국악·퓨전은 송소희·이날치만); 가수 검색은 `GET /api/kpop_search`(iTunes Search API)로 발매곡을 최대 200곡까지 불러옵니다. |
 | **K-뷰티** | **36** + **브랜드 16곳·64종** | 스킨케어·클렌징·메이크업·헤어/바디 용어 36종, 올리브영 브랜드관 16곳과 대표 제품 64종, 공식 올리브영 검색 링크. |
-| **K-명소** | **45** | 고궁 야간 개장(9), 안동·유네스코 유산(9), 서울(9), 부산·경주(6), 전국 바다·자연(12) — 고궁 야간 투어, 안동 유네스코 유산, 해동용궁사와 바다 명소 포함. 인기 4K·8K 영상 8편과 공식 관광 채널 안내도 포함. |
+| **K-명소** | **63** | 고궁 야간 개장(9), **무료 불빛쇼·핫플**(9 — 코엑스 별마당 도서관, DDP 서울라이트, 청계천 서울빛초롱, 광장시장, 익선동, 국립중앙박물관 등), **민속·테마·명소**(9 — 용인 한국민속촌, 에버랜드, 롯데월드, 첨성대, 해인사, 문경새재, 대장금파크, 천지연폭포, 동피랑 벽화마을), 안동·유네스코 유산(9), 서울(9), 부산·경주(6), 전국 바다·자연(12) — 고궁 야간 투어, 무료 불빛쇼, 안동 유네스코 유산, 해동용궁사와 바다 명소 포함. 인기 4K·8K 영상 8편과 공식 관광 채널 안내도 포함. |
 | **한국 체험** | **5** | 당일 병원·의료, 초고속 안경, 피부·성형, 미용실 서비스, 화장·퍼스널 컬러 — 팁과 바로 쓰는 한국어 표현. |
 | **세계 1위 한국** | **15대 분야 · 영상 50편** | 한국이 세계 1등인 15개 분야, 역사·스포츠·K-무예/댄스/e스포츠 3부작으로 묶은 영상 50편(모든 링크에 영어 한 줄 설명). |
 
@@ -291,9 +291,9 @@ python serve.py
 ├── kfood_pack_1–4.jpg       # K-푸드 118 (AI 삽화 콜라주 스프라이트 6×6 ×3 + 3×3 ×1)
 ├── kbeauty_all.jpg          # K-뷰티 36 (6×6 스프라이트)
 ├── kplace_all.jpg           # K-명소: 서울·부산·경주 (6×3 스프라이트)
-├── kpalace_night.jpg        # K-명소: 고궁 야간 (3×3)
-├── kplace_andong.jpg        # K-명소: 안동 유네스코 유산
-├── kplace_coastal.jpg       # K-명소: 바다·자연
+├── kplace_heritage_nature.jpg # K-명소: 안동 유네스코 유산 + 바다·자연 (6×3 스프라이트)
+├── kplace_night_hot.jpg     # K-명소: 고궁 야간 + 무료 불빛쇼·핫플 (6×3 스프라이트)
+├── kplace_folk_theme.jpg    # K-명소: 민속·테마·명소 (3×3 스프라이트)
 ├── README.md                # 이 문서
 ├── ATTRIBUTION_AND_LICENSE.md
 ├── DATA_GO_KR_DRAFT.md
