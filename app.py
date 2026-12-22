@@ -11,6 +11,12 @@ import sqlite3
 import threading
 import time
 import requests
+try:
+    import psycopg2
+    from psycopg2.extras import RealDictCursor
+except Exception:  # optional dependency — SQLite fallback still works without it
+    psycopg2 = None
+    RealDictCursor = None
 import urllib3.util.connection as urllib3_cn
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlparse
@@ -2913,9 +2919,10 @@ def translate_batch():
         return jsonify(ok=False, error=f"번역 실패: {e}"), 502
 
 
-# --- ⭐ 나도 K-스타 (Be a K-Star!) — creator video & token plaza (SQLite: kstar.db) ---
-# Completely isolated from the rest of the app: its own SQLite file (kstar.db in
-# DATA_DIR), its own /api/kstar/* routes, and no change to GET /api/load.
+# --- ⭐ 나도 K-스타 (Be a K-Star!) — creator video & token plaza ---
+# Completely isolated from the rest of the app: its own tables, its own /api/kstar/*
+# routes, and no change to GET /api/load. Storage: PostgreSQL when DATABASE_URL is
+# set (psycopg2), otherwise the existing SQLite file kstar.db in DATA_DIR.
 
 KSTAR_TOKENS_PER_UPLOAD = 10
 KSTAR_TOKENS_PER_LIKE = 2
@@ -3001,7 +3008,7 @@ KSTAR_SEEDS = [
     },
 ]
 
-KSTAR_SCHEMA = """
+KSTAR_SQLITE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS kstar_videos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     url TEXT UNIQUE,
@@ -3038,12 +3045,127 @@ CREATE TABLE IF NOT EXISTS kstar_reports (
 );
 """
 
+# Persistent PostgreSQL schema (used when DATABASE_URL is set).
+KSTAR_PG_SCHEMA = """
+CREATE TABLE IF NOT EXISTS kstar_videos (
+    id SERIAL PRIMARY KEY,
+    url TEXT UNIQUE,
+    platform TEXT,
+    category TEXT,
+    title TEXT,
+    "desc" TEXT,
+    creator_name TEXT,
+    creator_id TEXT,
+    likes INTEGER DEFAULT 0,
+    reports INTEGER DEFAULT 0,
+    hidden INTEGER DEFAULT 0,
+    created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS kstar_likes (
+    video_id INTEGER,
+    user_id TEXT,
+    PRIMARY KEY (video_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS kstar_tokens (
+    user_id TEXT PRIMARY KEY,
+    name TEXT,
+    balance INTEGER DEFAULT 0,
+    uploads INTEGER DEFAULT 0,
+    likes_received INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS kstar_reports (
+    id SERIAL PRIMARY KEY,
+    video_id INTEGER,
+    user_id TEXT,
+    reason TEXT,
+    created_at TEXT,
+    UNIQUE (video_id, user_id)
+);
+"""
+
+_KSTAR_PG_LOCK_ID = 728419305
+_KSTAR_INIT_LOCK = threading.Lock()
+_KSTAR_INTEGRITY_ERRORS = (
+    (sqlite3.IntegrityError, psycopg2.IntegrityError) if psycopg2 is not None else (sqlite3.IntegrityError,)
+)
+
+
+def _kstar_database_url():
+    """Return a libpq-compatible URL, or "" when PostgreSQL is not configured."""
+    url = (os.environ.get("DATABASE_URL") or "").strip()
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    return url
+
+
+def _kstar_storage():
+    """'postgres' when DATABASE_URL is set and psycopg2 is available, else 'sqlite'."""
+    if _kstar_database_url() and psycopg2 is not None:
+        return "postgres"
+    return "sqlite"
+
+
+class _KstarPGConnection:
+    """Run the existing K-Star queries unchanged on PostgreSQL.
+
+    - '?' placeholders are rewritten to '%s'
+    - 'BEGIN IMMEDIATE' becomes 'BEGIN' (connection uses autocommit=True)
+    - 'INSERT OR IGNORE INTO ...' becomes 'INSERT INTO ... ON CONFLICT DO NOTHING'
+    - rows come back as dict-like RealDictRow objects
+    """
+
+    dialect = "postgres"
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    @staticmethod
+    def _translate(sql):
+        s = sql.strip()
+        upper = s.upper()
+        if upper == "BEGIN IMMEDIATE":
+            s = "BEGIN"
+        elif "INSERT OR IGNORE INTO" in upper:
+            idx = upper.index("INSERT OR IGNORE INTO")
+            s = s[:idx] + "INSERT INTO" + s[idx + len("INSERT OR IGNORE INTO"):]
+            if "ON CONFLICT" not in s.upper():
+                s = s.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+        if "?" in s:
+            s = s.replace("?", "%s")
+        return s
+
+    def execute(self, sql, params=()):
+        cur = self._conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute(self._translate(sql), params or None)
+        return cur
+
+    def executescript(self, script):
+        cur = self._conn.cursor()
+        try:
+            cur.execute(script)
+        finally:
+            cur.close()
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        self._conn.close()
+
 
 def _kstar_db_path():
     return os.path.join(DATA_DIR, "kstar.db")
 
 
 def _kstar_connect():
+    url = _kstar_database_url()
+    if url and psycopg2 is not None:
+        conn = psycopg2.connect(url, connect_timeout=10)
+        conn.autocommit = True
+        return _KstarPGConnection(conn)
     os.makedirs(DATA_DIR, exist_ok=True)
     conn = sqlite3.connect(_kstar_db_path(), timeout=10.0, isolation_level=None)
     conn.row_factory = sqlite3.Row
@@ -3058,41 +3180,44 @@ def _kstar_now_iso():
 
 
 def _kstar_init_db(conn):
-    """Create tables and seed once (serialized with BEGIN IMMEDIATE)."""
-    conn.executescript(KSTAR_SCHEMA)
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        count = conn.execute("SELECT COUNT(*) AS c FROM kstar_videos").fetchone()["c"]
-        if count == 0:
-            uploads_by_creator = {}
-            for s in KSTAR_SEEDS:
-                uploads_by_creator[s["creator_id"]] = uploads_by_creator.get(s["creator_id"], 0) + 1
-                conn.execute(
-                    'INSERT OR IGNORE INTO kstar_videos (url, platform, category, title, "desc", creator_name, creator_id, likes, reports, hidden, created_at) '
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?)",
-                    (
-                        s["url"],
-                        "youtube" if "youtube" in s["url"] or "youtu.be" in s["url"] else "tiktok",
-                        s["category"],
-                        s["title"],
-                        s["desc"],
-                        s["creator_name"],
-                        s["creator_id"],
-                        s["created_at"],
-                    ),
-                )
-            names = {}
-            for s in KSTAR_SEEDS:
-                names[s["creator_id"]] = s["creator_name"]
-            for cid, up in uploads_by_creator.items():
-                conn.execute(
-                    "INSERT OR IGNORE INTO kstar_tokens (user_id, name, balance, uploads, likes_received) VALUES (?, ?, ?, ?, 0)",
-                    (cid, names.get(cid, "Creator"), up * KSTAR_TOKENS_PER_UPLOAD, up),
-                )
-        conn.execute("COMMIT")
-    except Exception:
-        conn.execute("ROLLBACK")
-        raise
+    """Create tables and seed once (serialized with BEGIN IMMEDIATE / advisory lock)."""
+    with _KSTAR_INIT_LOCK:
+        conn.executescript(KSTAR_PG_SCHEMA if _kstar_storage() == "postgres" else KSTAR_SQLITE_SCHEMA)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if _kstar_storage() == "postgres":
+                conn.execute("SELECT pg_advisory_xact_lock(?)", (_KSTAR_PG_LOCK_ID,))
+            count = conn.execute("SELECT COUNT(*) AS c FROM kstar_videos").fetchone()["c"]
+            if count == 0:
+                uploads_by_creator = {}
+                for s in KSTAR_SEEDS:
+                    uploads_by_creator[s["creator_id"]] = uploads_by_creator.get(s["creator_id"], 0) + 1
+                    conn.execute(
+                        'INSERT OR IGNORE INTO kstar_videos (url, platform, category, title, "desc", creator_name, creator_id, likes, reports, hidden, created_at) '
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?)",
+                        (
+                            s["url"],
+                            "youtube" if "youtube" in s["url"] or "youtu.be" in s["url"] else "tiktok",
+                            s["category"],
+                            s["title"],
+                            s["desc"],
+                            s["creator_name"],
+                            s["creator_id"],
+                            s["created_at"],
+                        ),
+                    )
+                names = {}
+                for s in KSTAR_SEEDS:
+                    names[s["creator_id"]] = s["creator_name"]
+                for cid, up in uploads_by_creator.items():
+                    conn.execute(
+                        "INSERT OR IGNORE INTO kstar_tokens (user_id, name, balance, uploads, likes_received) VALUES (?, ?, ?, ?, 0)",
+                        (cid, names.get(cid, "Creator"), up * KSTAR_TOKENS_PER_UPLOAD, up),
+                    )
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
 
 
 def _kstar_clean_text(value, max_len):
@@ -3247,6 +3372,7 @@ def kstar_feed():
         }
         return jsonify(
             ok=True,
+            storage=_kstar_storage(),
             categories=KSTAR_CATEGORIES,
             videos=videos,
             leaderboard=leaderboard,
@@ -3293,12 +3419,16 @@ def kstar_submit():
             if dup is not None:
                 conn.execute("ROLLBACK")
                 return jsonify(ok=False, code="duplicate", error="이미 광장에 등록된 영상 주소예요."), 400
-            cur = conn.execute(
+            insert_sql = (
                 'INSERT INTO kstar_videos (url, platform, category, title, "desc", creator_name, creator_id, likes, reports, hidden, created_at) '
-                "VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?)",
-                (url, platform, category, title, desc, creator_name, uid, created_at),
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?)"
             )
-            video_id = cur.lastrowid
+            insert_params = (url, platform, category, title, desc, creator_name, uid, created_at)
+            if _kstar_storage() == "postgres":
+                # psycopg2 has no lastrowid — ask PostgreSQL for the new id.
+                video_id = int(conn.execute(insert_sql + " RETURNING id", insert_params).fetchone()["id"])
+            else:
+                video_id = conn.execute(insert_sql, insert_params).lastrowid
             conn.execute(
                 "INSERT INTO kstar_tokens (user_id, name, balance, uploads, likes_received) VALUES (?, ?, ?, 1, 0) "
                 "ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, "
@@ -3306,7 +3436,7 @@ def kstar_submit():
                 (uid, creator_name, KSTAR_TOKENS_PER_UPLOAD),
             )
             conn.execute("COMMIT")
-        except sqlite3.IntegrityError:
+        except _KSTAR_INTEGRITY_ERRORS:
             conn.execute("ROLLBACK")
             return jsonify(ok=False, code="duplicate", error="이미 광장에 등록된 영상 주소예요."), 400
         except Exception:
@@ -3451,7 +3581,7 @@ def kstar_report():
                 (new_reports, hidden, video_id),
             )
             conn.execute("COMMIT")
-        except sqlite3.IntegrityError:
+        except _KSTAR_INTEGRITY_ERRORS:
             conn.execute("ROLLBACK")
             return jsonify(ok=False, code="already_reported", error="이미 신고한 영상이에요."), 400
         except Exception:
