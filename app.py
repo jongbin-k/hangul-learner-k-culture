@@ -2794,6 +2794,84 @@ def translate_batch():
         return jsonify(ok=False, error=f"번역 실패: {e}"), 502
 
 
+@app.get("/api/_trdiag")
+def _trdiag():
+    q = (request.args.get("q") or "안녕하세요").strip()
+    sl = request.args.get("sl") or "ko"
+    tl = request.args.get("tl") or "en"
+    out = {}
+    for c in ("at", "gtx"):
+        try:
+            t0 = time.time()
+            r = requests.get(
+                "https://translate.googleapis.com/translate_a/single",
+                params={"client": c, "sl": sl, "tl": tl, "dt": ["t", "rm"], "q": q},
+                headers={"User-Agent": "Mozilla/5.0"}, timeout=6,
+            )
+            out["g_single_" + c] = [r.status_code, round(time.time() - t0, 2), r.text[:90]]
+        except Exception as e:
+            out["g_single_" + c] = "ERR " + type(e).__name__ + " " + str(e)[:80]
+    try:
+        t0 = time.time()
+        r = requests.get(
+            "https://translate.googleapis.com/translate_a/t",
+            params={"client": "at", "sl": sl, "tl": tl, "q": q},
+            headers={"User-Agent": "Mozilla/5.0"}, timeout=6,
+        )
+        out["g_at_t"] = [r.status_code, round(time.time() - t0, 2), r.text[:90]]
+    except Exception as e:
+        out["g_at_t"] = "ERR " + type(e).__name__ + " " + str(e)[:80]
+    try:
+        t0 = time.time()
+        r = requests.get(
+            "https://clients5.google.com/translate_a/t",
+            params={"client": "dict-chrome-ex", "sl": sl, "tl": tl, "q": q},
+            headers={"User-Agent": "Mozilla/5.0"}, timeout=6,
+        )
+        out["g_clients5"] = [r.status_code, round(time.time() - t0, 2), r.text[:90]]
+    except Exception as e:
+        out["g_clients5"] = "ERR " + type(e).__name__ + " " + str(e)[:80]
+    try:
+        t0 = time.time()
+        s = requests.Session()
+        s.headers.update({"User-Agent": _BING_UA, "Accept-Language": "en-US,en;q=0.9"})
+        page = s.get("https://www.bing.com/translator", timeout=8)
+        html = page.text or ""
+        m = re.search(r'params_AbusePreventionHelper\s*=\s*\[([0-9]+),\s*"([^"]+)"', html)
+        ig = re.search(r'IG:"([^"]+)"', html)
+        iid = re.search(r'data-iid="([^"]+)"', html)
+        out["bing_page"] = [page.status_code, len(html), bool(m), round(time.time() - t0, 2)]
+        if m:
+            t1 = time.time()
+            r = s.post(
+                "https://www.bing.com/ttranslatev3",
+                params={"isVertical": "1", "IG": ig.group(1) if ig else "",
+                        "IID": iid.group(1) if iid else "translator.5028"},
+                data={"fromLang": sl, "to": tl, "text": q, "token": m.group(2), "key": m.group(1)},
+                timeout=8,
+            )
+            out["bing_tr"] = [r.status_code, round(time.time() - t1, 2), r.text[:140]]
+    except Exception as e:
+        out["bing"] = "ERR " + type(e).__name__ + " " + str(e)[:80]
+    try:
+        t0 = time.time()
+        r = requests.get(
+            "https://api.mymemory.translated.net/get",
+            params={"q": q, "langpair": f"{sl}|{tl}"},
+            headers={"User-Agent": "Mozilla/5.0"}, timeout=8,
+        )
+        snippet = r.text[:220]
+        out["mymemory"] = [r.status_code, round(time.time() - t0, 2), snippet]
+    except Exception as e:
+        out["mymemory"] = "ERR " + type(e).__name__ + " " + str(e)[:80]
+    out["ip"] = ""
+    try:
+        out["ip"] = requests.get("https://api.ipify.org", timeout=5).text
+    except Exception as e:
+        out["ip"] = "ERR " + type(e).__name__
+    return jsonify(out)
+
+
 # --- ⭐ 나도 K-스타 (Be a K-Star!) — creator video & token plaza (SQLite: kstar.db) ---
 # Completely isolated from the rest of the app: its own SQLite file (kstar.db in
 # DATA_DIR), its own /api/kstar/* routes, and no change to GET /api/load.
