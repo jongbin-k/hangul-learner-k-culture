@@ -312,6 +312,7 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60
 - `GET /api/kpop_search` — 가수별 발매곡 최대 200곡 검색
 - `GET/POST/DELETE /api/culture_posts` — K-푸드·K-뷰티 이용자 글(SQLite)
 - `GET /api/kstar/feed`, `POST /api/kstar/submit`, `/api/kstar/like`, `/api/kstar/share`, `/api/kstar/report`, `GET /api/kstar/meta` — ⭐ 나도 K-스타 창작 영상 광장(SQLite `kstar.db`, 부팅 때 공식 시드 영상 6편 자동 생성)과 공식 YouTube·TikTok oEmbed 미리보기. `kstar_shares`(video_id, guest_id, share_day, created_at)로 방문자별·영상별·UTC 하루 1회 +3 토큰을 적립하고, `/api/kstar/feed`의 랭킹 행과 `me`에는 `uploads_count`·`shares_count`·`likes_received`·`tokens`·`tier`가 들어갑니다.
+- `POST /api/analytics/event`, `GET /api/analytics/summary`, `GET /stats` — 소유자 전용 **익명 접속 통계**. 기존 `kstar_*` 테이블은 건드리지 않고 `analytics_events`·`analytics_daily`만 `CREATE TABLE IF NOT EXISTS`로 추가합니다(`DATABASE_URL`이 있으면 PostgreSQL, 없으면 SQLite `analytics.db`). IP 주소·User-Agent 원문·이메일·이름·위치는 저장하지 않으며, 브라우저가 만든 무작위 익명 ID(`localStorage.hl_anon_id`)를 KST 하루 단위 솔트로 해시해 일별 고유 방문자만 셉니다. `/api/analytics/summary`와 `/stats` 대시보드는 환경 변수 **`OWNER_STATS_KEY`**가 설정된 경우에만 열리며(헤더 `X-Owner-Key` 또는 `?key=`, `hmac.compare_digest` 비교), 설정되지 않으면 403으로 잠깁니다. Render → Environment에서 `OWNER_STATS_KEY`에 길고 임의적인 비밀 문자열을 넣고 저장하면 재배포 뒤 `/stats`에서 입력해 오늘/7일/누적 방문, 일별 추이, 언어·탭·유입 경로 Top 10, 나도 K-스타 퍼널(열기→올리기 시도→성공/실패 사유→공유 클릭), 기존 K-스타 요약을 볼 수 있습니다.
 
 전체 Flask 앱을 호스팅하면(위의 Render.com 1-클릭 Blueprint, 또는 작은 서버·PaaS) 모든 기능이 살아나고, 독립 웹 추가 기능(유튜브 인페이지 임베드 플레이어, 원본 채널 직행 링크, K-팝 YouTube 검색 링크, 방문자별 게스트 ID)까지 쓸 수 있습니다. `DATA_DIR`은 쓰기 가능한 폴더로 지정하고 저장소에는 넣지 마세요.
 

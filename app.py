@@ -2,6 +2,7 @@ import base64
 import bz2
 import concurrent.futures
 import hashlib
+import hmac
 import html
 import json
 import os
@@ -18,9 +19,9 @@ except Exception:  # optional dependency — SQLite fallback still works without
     psycopg2 = None
     RealDictCursor = None
 import urllib3.util.connection as urllib3_cn
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, Response, abort, jsonify, request, send_from_directory
 
 urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
 
@@ -3790,6 +3791,869 @@ def kstar_report():
         return jsonify(ok=True, video_id=video_id, reports=new_reports, hidden=bool(hidden))
     finally:
         conn.close()
+
+
+# --- 📊 Owner-only anonymous analytics (privacy-free, no personal data) ---
+# New tables only (CREATE TABLE IF NOT EXISTS) -> analytics_events, analytics_daily.
+# NEVER stores IP addresses, raw User-Agent, e-mail, names, real names, location or
+# cookie values. A visitor is counted once per KST day via a daily-salted SHA-256
+# hash of a random anonymous browser id (localStorage "hl_anon_id"); the raw id is
+# never saved. Summary access is locked unless OWNER_STATS_KEY is set, and the key
+# is checked with hmac.compare_digest (constant time). No default password exists.
+#
+# Storage reuses the same structure as kstar: PostgreSQL when DATABASE_URL is set
+# (psycopg2), otherwise a local SQLite file analytics.db in DATA_DIR.
+
+ANALYTICS_EVENT_TYPES = frozenset({
+    "pageview",
+    "lang_select",
+    "tab_open",
+    "kstar_open",
+    "kstar_form_open",
+    "kstar_submit_try",
+    "kstar_submit_ok",
+    "kstar_submit_err",
+    "share_click",
+})
+
+ANALYTICS_MAX_BODY_BYTES = 2048
+ANALYTICS_MAX_LABEL_LEN = 64
+ANALYTICS_RATE_WINDOW_SEC = 60.0
+ANALYTICS_RATE_MAX_PER_WINDOW = 150
+ANALYTICS_ANON_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+ANALYTICS_HOST_RE = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")
+ANALYTICS_LANG_RE = re.compile(r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$")
+ANALYTICS_TOKEN_RE = re.compile(r"[^a-z0-9_.-]")
+ANALYTICS_BOT_UA_RE = re.compile(
+    r"(googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|facebookexternalhit|"
+    r"twitterbot|applebot|crawler|spider|headlesschrome|phantomjs|lighthouse|pagespeed)",
+    re.I,
+)
+
+KST = timezone(timedelta(hours=9))
+
+ANALYTICS_TAB_NAMES = {
+    "chart": "가갸표",
+    "jamo": "자음·모음",
+    "build": "글자 만들기",
+    "numbers": "숫자 읽기",
+    "words": "그림 낱말",
+    "dict": "표준사전",
+    "en2ko": "세계↔한글",
+    "culture": "K-문화",
+    "write": "따라 쓰기",
+    "kstar": "나도 K-스타",
+    "culture.food": "K-문화 · K-푸드",
+    "culture.kpop": "K-문화 · K-팝",
+    "culture.beauty": "K-문화 · K-뷰티",
+    "culture.places": "K-문화 · K-명소",
+    "culture.life": "K-문화 · 의료·뷰티·체험",
+    "culture.champions": "K-문화 · 세계 속 한국",
+    "culture.kstar": "나도 K-스타",
+}
+
+ANALYTICS_ERROR_NAMES = {
+    "invalid_url": "주소 형식 오류 (YouTube·TikTok https 주소 아님)",
+    "missing_nickname": "닉네임 비어 있음",
+    "missing_title": "제목 비어 있음",
+    "invalid_category": "카테고리 오류",
+    "duplicate": "이미 등록된 영상 주소",
+    "network": "네트워크 오류",
+    "server_4xx": "서버 거절 (4xx)",
+    "server_5xx": "서버 오류 (5xx)",
+}
+
+ANALYTICS_LANG_NAMES = {
+    "ko": "한국어",
+    "en": "English",
+    "ja": "日本語",
+    "zh-cn": "中文 (简体)",
+    "zh-tw": "中文 (繁體)",
+    "es": "Español",
+    "fr": "Français",
+    "de": "Deutsch",
+    "pt": "Português",
+    "it": "Italiano",
+    "ru": "Русский",
+    "ar": "العربية",
+    "hi": "हिन्दी",
+    "vi": "Tiếng Việt",
+    "th": "ไทย",
+    "id": "Bahasa Indonesia",
+    "tr": "Türkçe",
+    "pl": "Polski",
+    "nl": "Nederlands",
+    "sv": "Svenska",
+    "ms": "Bahasa Melayu",
+    "tl": "Filipino",
+    "uk": "Українська",
+    "my": "မြန်မာ",
+    "km": "ខ្មែរ",
+    "mn": "Монгол",
+    "uz": "Oʻzbek",
+    "bn": "বাংলা",
+    "fa": "فارسی",
+    "he": "עברית",
+}
+
+ANALYTICS_SQLITE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS analytics_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS analytics_events_day_idx ON analytics_events (day, event_type);
+CREATE INDEX IF NOT EXISTS analytics_events_type_idx ON analytics_events (event_type, label);
+CREATE TABLE IF NOT EXISTS analytics_daily (
+    day TEXT NOT NULL,
+    visitor_hash TEXT NOT NULL,
+    first_seen TEXT NOT NULL,
+    PRIMARY KEY (day, visitor_hash)
+);
+"""
+
+ANALYTICS_PG_SCHEMA = """
+CREATE TABLE IF NOT EXISTS analytics_events (
+    id SERIAL PRIMARY KEY,
+    day TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS analytics_events_day_idx ON analytics_events (day, event_type);
+CREATE INDEX IF NOT EXISTS analytics_events_type_idx ON analytics_events (event_type, label);
+CREATE TABLE IF NOT EXISTS analytics_daily (
+    day TEXT NOT NULL,
+    visitor_hash TEXT NOT NULL,
+    first_seen TEXT NOT NULL,
+    PRIMARY KEY (day, visitor_hash)
+);
+"""
+
+_ANALYTICS_INIT_LOCK = threading.Lock()
+_ANALYTICS_RATE_LOCK = threading.Lock()
+_ANALYTICS_RATE_BUCKETS = {}
+
+
+def _analytics_db_path():
+    return os.path.join(DATA_DIR, "analytics.db")
+
+
+def _analytics_connect():
+    """Same storage rules as kstar: PostgreSQL via DATABASE_URL, else SQLite."""
+    url = _kstar_database_url()
+    if url and psycopg2 is not None:
+        conn = psycopg2.connect(url, connect_timeout=10)
+        conn.autocommit = True
+        return _KstarPGConnection(conn)
+    os.makedirs(DATA_DIR, exist_ok=True)
+    conn = sqlite3.connect(_analytics_db_path(), timeout=10.0, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA busy_timeout=8000")
+    return conn
+
+
+def _analytics_init_db(conn):
+    with _ANALYTICS_INIT_LOCK:
+        conn.executescript(ANALYTICS_PG_SCHEMA if _kstar_storage() == "postgres" else ANALYTICS_SQLITE_SCHEMA)
+
+
+def _analytics_kst_now():
+    return datetime.now(KST)
+
+
+def _analytics_utc_iso():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _analytics_clean_label(event_type, raw):
+    """Normalize label to a short non-personal token (host / lang code / tab id / error code)."""
+    s = "" if raw is None else str(raw)
+    s = re.sub(r"[\x00-\x1f\x7f]", "", s).strip().lower()[:ANALYTICS_MAX_LABEL_LEN]
+    if event_type == "pageview":
+        host = s[4:] if s.startswith("www.") else s
+        if not host or host == "direct" or len(host) > ANALYTICS_MAX_LABEL_LEN:
+            return "direct"
+        return host if ANALYTICS_HOST_RE.match(host) else "direct"
+    if event_type == "lang_select":
+        return s if ANALYTICS_LANG_RE.match(s) else ""
+    s = ANALYTICS_TOKEN_RE.sub("", s)
+    return s[:32]
+
+
+def _analytics_rate_ok(key):
+    now = time.monotonic()
+    cutoff = now - ANALYTICS_RATE_WINDOW_SEC
+    with _ANALYTICS_RATE_LOCK:
+        if len(_ANALYTICS_RATE_BUCKETS) > 8000:
+            for k in list(_ANALYTICS_RATE_BUCKETS.keys())[:2000]:
+                _ANALYTICS_RATE_BUCKETS.pop(k, None)
+        bucket = [t for t in _ANALYTICS_RATE_BUCKETS.get(key, []) if t > cutoff]
+        if len(bucket) >= ANALYTICS_RATE_MAX_PER_WINDOW:
+            _ANALYTICS_RATE_BUCKETS[key] = bucket
+            return False
+        bucket.append(now)
+        _ANALYTICS_RATE_BUCKETS[key] = bucket
+        return True
+
+
+def _analytics_parse_body():
+    """Accept JSON (fetch) or a JSON text/plain body (navigator.sendBeacon)."""
+    raw_len = request.content_length or 0
+    if raw_len > ANALYTICS_MAX_BODY_BYTES:
+        return None, "too_large"
+    body = request.get_json(silent=True)
+    if body is None:
+        try:
+            text = request.get_data(as_text=True) or ""
+        except Exception:
+            text = ""
+        if len(text) > ANALYTICS_MAX_BODY_BYTES:
+            return None, "too_large"
+        try:
+            body = json.loads(text) if text else None
+        except Exception:
+            body = None
+    if not isinstance(body, dict):
+        return None, "bad_body"
+    return body, ""
+
+
+@app.post("/api/analytics/event")
+def analytics_event():
+    """Record one anonymous event. Always cheap, never blocks the app."""
+    body, err = _analytics_parse_body()
+    if err == "too_large":
+        return jsonify(ok=False, code=err), 413
+    if err:
+        return jsonify(ok=False, code=err), 400
+
+    # Obvious crawlers are not counted (checked transiently, never stored).
+    if ANALYTICS_BOT_UA_RE.search(request.headers.get("User-Agent") or ""):
+        return jsonify(ok=True, skipped="bot"), 202
+
+    event_type = str(body.get("event_type") or "").strip().lower()
+    if event_type not in ANALYTICS_EVENT_TYPES:
+        return jsonify(ok=False, code="invalid_event"), 400
+
+    label = _analytics_clean_label(event_type, body.get("label"))
+    anon = (request.headers.get("X-Anon-Id") or body.get("anon_id") or "").strip()
+    if not ANALYTICS_ANON_RE.match(anon):
+        anon = ""
+
+    day = _analytics_kst_now().strftime("%Y-%m-%d")
+    # Daily-salted one-way hash: cannot be linked across days, cannot be reversed.
+    visitor_hash = ""
+    if anon:
+        visitor_hash = hashlib.sha256(("analytics|" + day + "|" + anon).encode("utf-8")).hexdigest()[:24]
+
+    rate_key = visitor_hash or ("ip-" + hashlib.sha256((request.remote_addr or "").encode("utf-8")).hexdigest()[:16])
+    if not _analytics_rate_ok(rate_key):
+        return jsonify(ok=False, code="rate_limited"), 429
+
+    created_at = _analytics_utc_iso()
+    conn = _analytics_connect()
+    try:
+        _analytics_init_db(conn)
+        conn.execute(
+            "INSERT INTO analytics_events (day, event_type, label, created_at) VALUES (?, ?, ?, ?)",
+            (day, event_type, label, created_at),
+        )
+        if visitor_hash:
+            conn.execute(
+                "INSERT OR IGNORE INTO analytics_daily (day, visitor_hash, first_seen) VALUES (?, ?, ?)",
+                (day, visitor_hash, created_at),
+            )
+    except Exception:
+        return jsonify(ok=False, code="storage_error"), 503
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+    return jsonify(ok=True)
+
+
+def _owner_stats_key():
+    return (os.environ.get("OWNER_STATS_KEY") or "").strip()
+
+
+def _owner_stats_configured():
+    return bool(_owner_stats_key())
+
+
+def _owner_stats_authorized():
+    """Constant-time check of the supplied owner key. False when unset or wrong."""
+    expected = _owner_stats_key()
+    if not expected:
+        return False
+    supplied = request.headers.get("X-Owner-Key") or ""
+    if not supplied:
+        auth = request.headers.get("Authorization") or ""
+        if auth.lower().startswith("bearer "):
+            supplied = auth[7:]
+    if not supplied:
+        supplied = request.args.get("key") or ""
+    return hmac.compare_digest(supplied.strip().encode("utf-8"), expected.encode("utf-8"))
+
+
+def _analytics_summary_payload(conn):
+    now_kst = _analytics_kst_now()
+    today = now_kst.strftime("%Y-%m-%d")
+    last14 = [(now_kst - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(13, -1, -1)]
+    last7 = last14[-7:]
+    week_start = last7[0]
+
+    page_by_day = {
+        r["day"]: int(r["c"] or 0)
+        for r in conn.execute(
+            "SELECT day, COUNT(*) AS c FROM analytics_events WHERE event_type = ? GROUP BY day",
+            ("pageview",),
+        ).fetchall()
+    }
+    event_by_day = {
+        r["day"]: int(r["c"] or 0)
+        for r in conn.execute("SELECT day, COUNT(*) AS c FROM analytics_events GROUP BY day").fetchall()
+    }
+    visitor_by_day = {
+        r["day"]: int(r["c"] or 0)
+        for r in conn.execute("SELECT day, COUNT(*) AS c FROM analytics_daily GROUP BY day").fetchall()
+    }
+
+    funnel_types = (
+        "kstar_open",
+        "kstar_form_open",
+        "kstar_submit_try",
+        "kstar_submit_ok",
+        "kstar_submit_err",
+        "share_click",
+    )
+    funnel_by_day_type = {}
+    for r in conn.execute(
+        "SELECT day, event_type, COUNT(*) AS c FROM analytics_events "
+        "WHERE event_type IN (?, ?, ?, ?, ?, ?) GROUP BY day, event_type",
+        funnel_types,
+    ).fetchall():
+        funnel_by_day_type[(r["day"], r["event_type"])] = int(r["c"] or 0)
+
+    kstar_open_total = sum(v for (d, et), v in funnel_by_day_type.items() if et == "kstar_open")
+
+    daily = []
+    for d in last14:
+        daily.append(
+            {
+                "day": d,
+                "pageviews": page_by_day.get(d, 0),
+                "visitors": visitor_by_day.get(d, 0),
+                "events": event_by_day.get(d, 0),
+                "kstar_open": funnel_by_day_type.get((d, "kstar_open"), 0),
+                "kstar_submit_ok": funnel_by_day_type.get((d, "kstar_submit_ok"), 0),
+                "kstar_submit_err": funnel_by_day_type.get((d, "kstar_submit_err"), 0),
+                "share_click": funnel_by_day_type.get((d, "share_click"), 0),
+            }
+        )
+
+    lang_rows = conn.execute(
+        "SELECT label, COUNT(*) AS c FROM analytics_events WHERE event_type = ? AND label <> '' "
+        "GROUP BY label ORDER BY COUNT(*) DESC LIMIT 10",
+        ("lang_select",),
+    ).fetchall()
+    languages = [
+        {
+            "code": r["label"],
+            "name": ANALYTICS_LANG_NAMES.get(r["label"], r["label"]),
+            "count": int(r["c"] or 0),
+        }
+        for r in lang_rows
+    ]
+
+    tab_map = {}
+    for r in conn.execute(
+        "SELECT label, COUNT(*) AS c FROM analytics_events WHERE event_type = ? AND label <> '' GROUP BY label",
+        ("tab_open",),
+    ).fetchall():
+        name = ANALYTICS_TAB_NAMES.get(r["label"], r["label"])
+        tab_map[name] = tab_map.get(name, 0) + int(r["c"] or 0)
+    if kstar_open_total:
+        kstar_tab = ANALYTICS_TAB_NAMES["kstar"]
+        tab_map[kstar_tab] = tab_map.get(kstar_tab, 0) + kstar_open_total
+    tabs = [
+        {"name": name, "count": count}
+        for name, count in sorted(tab_map.items(), key=lambda kv: (-kv[1], kv[0]))[:10]
+    ]
+
+    ref_rows = conn.execute(
+        "SELECT label, COUNT(*) AS c FROM analytics_events WHERE event_type = ? GROUP BY label "
+        "ORDER BY COUNT(*) DESC LIMIT 10",
+        ("pageview",),
+    ).fetchall()
+    referrers = []
+    for r in ref_rows:
+        host = r["label"] or "direct"
+        referrers.append(
+            {
+                "host": host,
+                "name": "직접 방문 (주소 입력·북마크·앱)" if host == "direct" else host,
+                "count": int(r["c"] or 0),
+            }
+        )
+
+    funnel_total = {t: 0 for t in funnel_types}
+    funnel_week = {t: 0 for t in funnel_types}
+    for (d, et), v in funnel_by_day_type.items():
+        funnel_total[et] += v
+        if d >= week_start:
+            funnel_week[et] += v
+
+    err_rows = conn.execute(
+        "SELECT label, COUNT(*) AS c FROM analytics_events WHERE event_type = ? "
+        "GROUP BY label ORDER BY COUNT(*) DESC LIMIT 20",
+        ("kstar_submit_err",),
+    ).fetchall()
+    errors = [
+        {
+            "code": r["label"] or "unknown",
+            "name": ANALYTICS_ERROR_NAMES.get(r["label"] or "unknown", r["label"] or "알 수 없음"),
+            "count": int(r["c"] or 0),
+        }
+        for r in err_rows
+    ]
+    err_week_rows = conn.execute(
+        "SELECT label, COUNT(*) AS c FROM analytics_events WHERE event_type = ? AND day >= ? "
+        "GROUP BY label ORDER BY COUNT(*) DESC LIMIT 20",
+        ("kstar_submit_err", week_start),
+    ).fetchall()
+    errors_week = [
+        {
+            "code": r["label"] or "unknown",
+            "name": ANALYTICS_ERROR_NAMES.get(r["label"] or "unknown", r["label"] or "알 수 없음"),
+            "count": int(r["c"] or 0),
+        }
+        for r in err_week_rows
+    ]
+
+    def sum_days(mapping, days=None):
+        if days is None:
+            return sum(mapping.values())
+        return sum(mapping.get(d, 0) for d in days)
+
+    kstar_summary = {
+        "total_videos": 0,
+        "total_likes": 0,
+        "total_shares": 0,
+        "total_tokens": 0,
+        "storage": _kstar_storage(),
+    }
+    try:
+        kconn = _kstar_connect()
+        try:
+            _kstar_init_db(kconn)
+            kstar_summary["total_videos"] = int(
+                kconn.execute("SELECT COUNT(*) AS c FROM kstar_videos WHERE hidden = 0").fetchone()["c"] or 0
+            )
+            kstar_summary["total_likes"] = int(
+                kconn.execute("SELECT COALESCE(SUM(likes), 0) AS c FROM kstar_videos").fetchone()["c"] or 0
+            )
+            kstar_summary["total_shares"] = int(
+                kconn.execute("SELECT COUNT(*) AS c FROM kstar_shares").fetchone()["c"] or 0
+            )
+            kstar_summary["total_tokens"] = int(
+                kconn.execute("SELECT COALESCE(SUM(balance), 0) AS c FROM kstar_tokens").fetchone()["c"] or 0
+            )
+        finally:
+            kconn.close()
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "generated_at": now_kst.strftime("%Y-%m-%d %H:%M:%S KST"),
+        "timezone": "Asia/Seoul",
+        "today": today,
+        "week_start": week_start,
+        "storage": _kstar_storage(),
+        "pageviews": {
+            "today": page_by_day.get(today, 0),
+            "week": sum_days(page_by_day, last7),
+            "total": sum_days(page_by_day),
+        },
+        "visitors": {
+            "today": visitor_by_day.get(today, 0),
+            "week": sum_days(visitor_by_day, last7),
+            "total": sum_days(visitor_by_day),
+            "note": "고유 방문자는 브라우저의 무작위 익명 ID를 그날 하루 동안만 서버에서 해시해 세요. 같은 사람이 다른 날 다시 오면 날마다 1명으로 셉니다.",
+        },
+        "events_total": sum_days(event_by_day),
+        "daily": daily,
+        "languages": languages,
+        "tabs": tabs,
+        "referrers": referrers,
+        "funnel": {
+            "steps": [
+                {"key": "kstar_open", "name": "나도 K-스타 열기", "total": funnel_total["kstar_open"], "week": funnel_week["kstar_open"]},
+                {"key": "kstar_form_open", "name": "올리기 창 열기", "total": funnel_total["kstar_form_open"], "week": funnel_week["kstar_form_open"]},
+                {"key": "kstar_submit_try", "name": "올리기 시도", "total": funnel_total["kstar_submit_try"], "week": funnel_week["kstar_submit_try"]},
+                {"key": "kstar_submit_ok", "name": "올리기 성공", "total": funnel_total["kstar_submit_ok"], "week": funnel_week["kstar_submit_ok"]},
+                {"key": "kstar_submit_err", "name": "올리기 실패", "total": funnel_total["kstar_submit_err"], "week": funnel_week["kstar_submit_err"]},
+                {"key": "share_click", "name": "공유 클릭", "total": funnel_total["share_click"], "week": funnel_week["share_click"]},
+            ],
+            "errors": errors,
+            "errors_week": errors_week,
+        },
+        "kstar": kstar_summary,
+    }
+
+
+@app.get("/api/analytics/summary")
+def analytics_summary():
+    if not _owner_stats_configured():
+        return (
+            jsonify(
+                ok=False,
+                code="owner_stats_key_not_set",
+                error="OWNER_STATS_KEY 환경 변수가 설정되지 않아 통계가 잠겨 있어요.",
+            ),
+            403,
+        )
+    if not _owner_stats_authorized():
+        return jsonify(ok=False, code="forbidden", error="관리자 키가 맞지 않아요."), 403
+    conn = _analytics_connect()
+    try:
+        _analytics_init_db(conn)
+        payload = _analytics_summary_payload(conn)
+    except Exception:
+        return jsonify(ok=False, code="storage_error", error="통계 저장소에 연결하지 못했어요."), 503
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+    return jsonify(payload)
+
+
+ANALYTICS_STATS_PAGE = """<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>📊 익명 접속 통계 (소유자 전용) · 한글 배우기</title>
+<style>
+  :root { --ink:#1f2430; --muted:#6b7280; --line:#e5e7eb; --bg:#f7f8fa; --card:#ffffff; --accent:#d97706; --blue:#2563eb; --green:#059669; --red:#dc2626; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: Pretendard, -apple-system, BlinkMacSystemFont, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; line-height:1.5; word-break:keep-all; overflow-wrap:anywhere; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 18px 14px 60px; }
+  h1 { font-size: 21px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+  .card h2 { font-size: 16px; margin: 0 0 10px; }
+  .notice { background: #fff7ed; border: 1px solid #fdba74; color: #7c2d12; border-radius: 12px; padding: 14px 16px; font-size: 14px; line-height: 1.6; }
+  .notice code { background: #ffedd5; padding: 1px 5px; border-radius: 5px; font-size: 13px; }
+  .locked { font-size: 30px; margin-bottom: 6px; }
+  .keyform { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .keyform input { flex: 1 1 220px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 15px; }
+  .btn { min-height: 44px; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 0 16px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .status { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .status.bad { color: var(--red); font-weight: 700; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .stat { background: #fafafa; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .stat .num { font-size: 24px; font-weight: 800; color: var(--accent); line-height: 1.2; }
+  .stat .lbl { font-size: 12px; color: var(--muted); font-weight: 700; margin-top: 2px; }
+  .stat .sub2 { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  th { font-size: 12px; color: var(--muted); font-weight: 700; }
+  .bar-row { display: grid; grid-template-columns: 1fr 52px; gap: 8px; align-items: center; margin: 5px 0; font-size: 13px; }
+  .bar-name { position: relative; z-index: 1; padding: 4px 8px; border-radius: 8px; background: #f1f5f9; overflow: hidden; }
+  .bar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: #fde68a; border-radius: 8px; z-index: 0; }
+  .bar-name span { position: relative; z-index: 1; }
+  .bar-count { text-align: right; font-weight: 800; color: var(--accent); }
+  .steps { display: grid; gap: 8px; }
+  .step { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; background: #fafafa; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13.5px; }
+  .step .v { font-weight: 800; font-size: 16px; color: var(--blue); }
+  .step .pct { font-size: 11.5px; color: var(--muted); font-weight: 700; margin-left: 6px; }
+  .step.err .v { color: var(--red); }
+  .step.ok .v { color: var(--green); }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  .kv div { background: #fafafa; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .kv b { display: block; font-size: 18px; color: var(--accent); }
+  .kv span { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+  .foot { font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .hidden { display: none !important; }
+  .tbl-wrap { overflow-x: auto; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📊 익명 접속 통계 <span class="muted">(소유자 전용)</span></h1>
+  <div class="sub">한글 배우기 · hangul-learner-k-culture · 개인정보는 저장하지 않고 익명 숫자만 셉니다.</div>
+
+  <div id="notConfigured" class="card hidden">
+    <div class="locked">🔒</div>
+    <div class="notice">
+      통계가 <b>잠겨 있습니다.</b> 환경 변수 <code>OWNER_STATS_KEY</code>가 아직 설정되지 않았어요.<br>
+      Render 대시보드 → 이 서비스 → <b>Environment</b> → <b>Add Environment Variable</b>에서<br>
+      Key: <code>OWNER_STATS_KEY</code> · Value: 길고 추측 불가능한 임의의 비밀 문자열(예: 32자 이상)을 넣고 저장하면<br>
+      자동으로 다시 배포된 뒤 이 페이지에서 열쇠를 입력해 들어올 수 있어요.<br>
+      이 값이 없으면 통계 API와 이 페이지는 외부에 아무 데이터도 보여 주지 않습니다.
+    </div>
+  </div>
+
+  <div id="keyCard" class="card hidden">
+    <h2>🔑 관리자 키 입력</h2>
+    <form id="keyForm" class="keyform" autocomplete="off">
+      <input id="ownerKey" type="password" placeholder="OWNER_STATS_KEY 값" autocomplete="current-password" aria-label="관리자 키">
+      <button class="btn primary" type="submit">통계 열기</button>
+      <button class="btn" type="button" id="refreshBtn">↻ 새로고침</button>
+      <button class="btn" type="button" id="forgetBtn">키 지우기</button>
+    </form>
+    <div id="status" class="status">키는 이 탭(sessionStorage)에만 잠시 보관되고 주소창에는 남지 않아요.</div>
+  </div>
+
+  <div id="dashboard" class="hidden">
+    <div class="card">
+      <h2>한눈에 보기 <span class="muted" id="generatedAt"></span></h2>
+      <div class="cards" id="headline"></div>
+    </div>
+
+    <div class="card">
+      <h2>일자별 방문 추이 (최근 14일 · KST)</h2>
+      <div class="tbl-wrap"><table id="dailyTable"></table></div>
+    </div>
+
+    <div class="card">
+      <h2>사용 언어 Top 10</h2>
+      <div id="languages"></div>
+    </div>
+
+    <div class="card">
+      <h2>인기 탭 Top 10</h2>
+      <div id="tabs"></div>
+    </div>
+
+    <div class="card">
+      <h2>유입 경로 Top 10 (호스트명)</h2>
+      <div id="referrers"></div>
+    </div>
+
+    <div class="card">
+      <h2>⭐ 나도 K-스타 참여 퍼널</h2>
+      <div class="steps" id="funnel"></div>
+      <h2 style="margin-top:16px;">올리기 실패 사유별 집계</h2>
+      <div class="tbl-wrap"><table id="errorTable"></table></div>
+    </div>
+
+    <div class="card">
+      <h2>기존 K-스타 요약</h2>
+      <div class="kv" id="kstarSummary"></div>
+    </div>
+
+    <div class="card foot">
+      <b>개인정보 보호 안내</b> — IP 주소, User-Agent 원문, 이메일, 이름, 위치, 쿠키 값은 전혀 저장하지 않습니다.
+      고유 방문자는 브라우저가 만든 무작위 익명 ID를 KST 하루 단위 솔트로 해시한 값으로만 세며, 다음 날에는 이어 붙일 수 없습니다.
+      통계는 소유자 키(<code>OWNER_STATS_KEY</code>)로만 열람할 수 있습니다.
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var CONFIGURED = __CONFIGURED__;
+  var KEY_STORE = 'hl_owner_stats_key';
+  var ownerKey = '';
+  try { ownerKey = sessionStorage.getItem(KEY_STORE) || ''; } catch (e) {}
+
+  function el(id) { return document.getElementById(id); }
+  function make(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+  function fmt(n) { return (Number(n) || 0).toLocaleString('ko-KR'); }
+  function setStatus(msg, bad) {
+    var s = el('status'); if (!s) return;
+    s.textContent = msg || '';
+    s.className = 'status' + (bad ? ' bad' : '');
+  }
+
+  function renderBars(containerId, items, nameKey, countKey) {
+    var box = el(containerId); if (!box) return;
+    box.replaceChildren();
+    if (!items || !items.length) { box.appendChild(make('div', 'muted', '아직 기록이 없어요.')); return; }
+    var max = Math.max.apply(null, items.map(function (it) { return Number(it[countKey]) || 0; }).concat([1]));
+    items.forEach(function (it) {
+      var count = Number(it[countKey]) || 0;
+      var row = make('div', 'bar-row');
+      var nameBox = make('div', 'bar-name');
+      var fill = make('div', 'bar-fill');
+      fill.style.width = Math.max(4, Math.round(count / max * 100)) + '%';
+      var label = make('span', '', it[nameKey] || '');
+      nameBox.appendChild(fill); nameBox.appendChild(label);
+      var cnt = make('div', 'bar-count', fmt(count));
+      row.appendChild(nameBox); row.appendChild(cnt);
+      box.appendChild(row);
+    });
+  }
+
+  function renderTable(tableId, headers, rows) {
+    var t = el(tableId); if (!t) return;
+    t.replaceChildren();
+    var thead = document.createElement('thead');
+    var tr = document.createElement('tr');
+    headers.forEach(function (h) { tr.appendChild(make('th', '', h)); });
+    thead.appendChild(tr); t.appendChild(thead);
+    var tbody = document.createElement('tbody');
+    rows.forEach(function (r) {
+      var row = document.createElement('tr');
+      r.forEach(function (cell) { row.appendChild(make('td', '', cell)); });
+      tbody.appendChild(row);
+    });
+    t.appendChild(tbody);
+  }
+
+  function renderSummary(d) {
+    el('dashboard').classList.remove('hidden');
+    el('generatedAt').textContent = '· ' + (d.generated_at || '') + ' · 저장소: ' + (d.storage || '-');
+
+    var head = el('headline'); head.replaceChildren();
+    function card(num, label, sub2) {
+      var c = make('div', 'stat');
+      c.appendChild(make('div', 'num', fmt(num)));
+      c.appendChild(make('div', 'lbl', label));
+      if (sub2) c.appendChild(make('div', 'sub2', sub2));
+      head.appendChild(c);
+    }
+    card(d.pageviews.today, '오늘 방문(페이지뷰)', '고유 방문자 ' + fmt(d.visitors.today) + '명');
+    card(d.pageviews.week, '최근 7일 방문', '일별 고유 방문자 합 ' + fmt(d.visitors.week) + '명');
+    card(d.pageviews.total, '누적 방문', '일별 고유 방문자 합 ' + fmt(d.visitors.total) + '명');
+    card(d.events_total, '누적 이벤트', '페이지뷰·탭·퍼널 모두 포함');
+
+    renderTable('dailyTable',
+      ['날짜 (KST)', '방문', '고유 방문자', '전체 이벤트', 'K-스타 열기', '올리기 성공', '올리기 실패', '공유 클릭'],
+      (d.daily || []).slice().reverse().map(function (r) {
+        return [r.day, fmt(r.pageviews), fmt(r.visitors), fmt(r.events), fmt(r.kstar_open), fmt(r.kstar_submit_ok), fmt(r.kstar_submit_err), fmt(r.share_click)];
+      })
+    );
+
+    renderBars('languages', (d.languages || []).map(function (x) { return { name: x.name + ' (' + x.code + ')', count: x.count }; }), 'name', 'count');
+    renderBars('tabs', d.tabs, 'name', 'count');
+    renderBars('referrers', (d.referrers || []).map(function (x) { return { name: x.name, count: x.count }; }), 'name', 'count');
+
+    var funnelBox = el('funnel'); funnelBox.replaceChildren();
+    var steps = (d.funnel && d.funnel.steps) || [];
+    var base = steps.length ? Number(steps[0].total) || 0 : 0;
+    steps.forEach(function (s, i) {
+      var cls = 'step';
+      if (s.key === 'kstar_submit_ok') cls += ' ok';
+      if (s.key === 'kstar_submit_err') cls += ' err';
+      var row = make('div', cls);
+      var left = make('div', '', s.name);
+      if (i > 0 && base > 0) {
+        var pct = Math.round((Number(s.total) || 0) / base * 100);
+        left.appendChild(make('span', 'pct', '열기 대비 ' + pct + '%'));
+      }
+      var right = make('div', 'v', fmt(s.total) + '  (7일 ' + fmt(s.week) + ')');
+      row.appendChild(left); row.appendChild(right);
+      funnelBox.appendChild(row);
+    });
+
+    renderTable('errorTable',
+      ['실패 사유', '누적', '최근 7일'],
+      (d.funnel && d.funnel.errors ? d.funnel.errors : []).map(function (e) {
+        var wk = 0;
+        ((d.funnel.errors_week) || []).forEach(function (w) { if (w.code === e.code) wk = w.count; });
+        return [e.name + ' (' + e.code + ')', fmt(e.count), fmt(wk)];
+      })
+    );
+    if (!((d.funnel && d.funnel.errors) || []).length) {
+      var tb = el('errorTable').querySelector('tbody');
+      var tr = document.createElement('tr');
+      var td = make('td', 'muted', '아직 실패 기록이 없어요.'); td.colSpan = 3; tr.appendChild(td); tb.appendChild(tr);
+    }
+
+    var kbox = el('kstarSummary'); kbox.replaceChildren();
+    var ks = d.kstar || {};
+    [['총 영상', ks.total_videos], ['총 좋아요', ks.total_likes], ['총 공유', ks.total_shares], ['총 토큰', ks.total_tokens], ['storage', ks.storage]].forEach(function (p) {
+      var cell = document.createElement('div');
+      cell.appendChild(make('b', '', typeof p[1] === 'number' ? fmt(p[1]) : (p[1] == null ? '-' : p[1])));
+      cell.appendChild(make('span', '', p[0]));
+      kbox.appendChild(cell);
+    });
+  }
+
+  function loadSummary() {
+    if (!ownerKey) { setStatus('관리자 키를 입력해 주세요.', false); return; }
+    setStatus('불러오는 중…', false);
+    fetch('/api/analytics/summary', { headers: { 'X-Owner-Key': ownerKey }, cache: 'no-store' })
+      .then(function (res) {
+        return res.json().catch(function () { return null; }).then(function (data) { return { res: res, data: data }; });
+      })
+      .then(function (out) {
+        var res = out.res, data = out.data;
+        if (res.status === 403) {
+          setStatus('키가 맞지 않아요. (403) — Render Environment에 설정한 OWNER_STATS_KEY 값을 확인해 주세요.', true);
+          el('dashboard').classList.add('hidden');
+          return;
+        }
+        if (!res.ok || !data || !data.ok) {
+          setStatus('불러오지 못했어요. (' + res.status + ')', true);
+          return;
+        }
+        setStatus('불러왔어요 · ' + (data.generated_at || ''), false);
+        renderSummary(data);
+      })
+      .catch(function () {
+        setStatus('서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.', true);
+      });
+  }
+
+  if (!CONFIGURED) {
+    el('notConfigured').classList.remove('hidden');
+    return;
+  }
+  el('keyCard').classList.remove('hidden');
+  if (ownerKey) el('ownerKey').value = ownerKey;
+
+  el('keyForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    ownerKey = (el('ownerKey').value || '').trim();
+    try { if (ownerKey) sessionStorage.setItem(KEY_STORE, ownerKey); } catch (e) {}
+    if (!ownerKey) { setStatus('관리자 키를 입력해 주세요.', true); return; }
+    loadSummary();
+  });
+  el('refreshBtn').addEventListener('click', function () { loadSummary(); });
+  el('forgetBtn').addEventListener('click', function () {
+    ownerKey = '';
+    try { sessionStorage.removeItem(KEY_STORE); } catch (e) {}
+    el('ownerKey').value = '';
+    el('dashboard').classList.add('hidden');
+    setStatus('키를 지웠어요.', false);
+  });
+
+  if (ownerKey) loadSummary();
+  setInterval(function () { if (ownerKey) loadSummary(); }, 60000);
+})();
+</script>
+</body>
+</html>
+"""
+
+
+@app.get("/stats")
+def analytics_stats_page():
+    html = ANALYTICS_STATS_PAGE.replace("__CONFIGURED__", "true" if _owner_stats_configured() else "false")
+    resp = Response(html, mimetype="text/html; charset=utf-8")
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return resp
 
 
 # --- ⭐ 나도 K-스타: official oEmbed preview (YouTube / TikTok) ---
