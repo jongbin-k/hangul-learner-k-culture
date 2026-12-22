@@ -1061,6 +1061,45 @@
     #hero24Vow { grid-template-columns: repeat(10, minmax(24px, 1fr)); }
   }
 
+  /* ===== 📺 1-min consonant · vowel principle video (accordion under the 24-letter card) ===== */
+  .hero24-video { margin: 0 0 10px; word-break: keep-all; }
+  .hero24-video-btn {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; min-height: 42px; padding: 8px 12px;
+    border-radius: 12px; border: 1.5px solid #2563eb;
+    background: linear-gradient(135deg, #eff6ff 0%, #eef2ff 100%);
+    color: #1d4ed8; font-family: inherit; font-size: 13px; font-weight: 800; line-height: 1.3;
+    cursor: pointer; text-align: center; overflow-wrap: anywhere;
+    transition: transform 0.06s ease;
+  }
+  .hero24-video-btn:active { transform: scale(0.985); }
+  .hero24-video-btn:focus-visible { outline: 2px solid var(--accent, #d97706); outline-offset: 2px; }
+  .hero24-video-panel {
+    margin-top: 8px; padding: 10px;
+    border: 1px solid var(--border, #e5e7eb); border-radius: 14px;
+    background: var(--surface, #ffffff);
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .hero24-video-frame {
+    position: relative; width: 100%; max-width: 340px; aspect-ratio: 9 / 16;
+    background: #000; border-radius: 12px; overflow: hidden;
+  }
+  .hero24-video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .hero24-video-credit { display: grid; gap: 4px; justify-items: center; text-align: center; max-width: 340px; }
+  .hero24-video-source { font-size: 12px; font-weight: 800; color: var(--ink, #1f2430); line-height: 1.35; overflow-wrap: anywhere; }
+  .hero24-video-links { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: center; }
+  .hero24-video-links a {
+    font-size: 12px; font-weight: 800; color: #1d4ed8; text-decoration: underline;
+    line-height: 1.35; overflow-wrap: anywhere;
+  }
+  @media (max-width: 420px) {
+    .hero24-video-btn { font-size: 12.5px; min-height: 40px; padding: 7px 10px; }
+  }
+  @media (prefers-color-scheme: dark) {
+    .hero24-video-btn { background: rgba(37, 99, 235, 0.16); color: #93c5fd; border-color: #3b82f6; }
+    .hero24-video-links a { color: #93c5fd; }
+  }
+
   /* ===== ⭐ Be a K-Star home quick-jump banner (top of every screen) ===== */
   .kstar-home-banner {
     display: flex; align-items: center; gap: 10px;
@@ -1157,6 +1196,24 @@
     <div class="hero24-quick-row">
       <span class="hero24-quick-label" data-en="Vowels 10">모음 10</span>
       <div id="hero24Vow" class="hero24-quick-grid"></div>
+    </div>
+  </div>
+
+  <!-- 📺 1-min consonant · vowel principle video (accordion · iframe is created only when the user opens it) -->
+  <div id="hero24Video" class="hero24-video">
+    <button id="hero24VideoBtn" class="hero24-video-btn" type="button" aria-expanded="false" aria-controls="hero24VideoPanel">
+      <span id="hero24VideoBtnOpen" data-en="📺 Watch 1-min video: How consonants &amp; vowels work">📺 1분 영상으로 자음·모음 원리 보기</span>
+      <span id="hero24VideoBtnClose" class="hidden" data-en="Hide ▲">접기 ▲</span>
+    </button>
+    <div id="hero24VideoPanel" class="hero24-video-panel hidden" role="region" aria-label="한글 자음·모음 원리 영상">
+      <div id="hero24VideoFrame" class="hero24-video-frame"></div>
+      <div class="hero24-video-credit">
+        <div id="hero24VideoSource" class="hero24-video-source" data-en="Source: Haerang's Korean 해랑한국어 (YouTube)">출처: Haerang's Korean 해랑한국어 (YouTube)</div>
+        <div class="hero24-video-links">
+          <a href="https://www.youtube.com/shorts/EKX3H1k4EwE" target="_blank" rel="noopener noreferrer" data-en="Watch the original on YouTube ↗">YouTube 원본 보기 ↗</a>
+          <a href="https://www.youtube.com/@HaerangsKorean" target="_blank" rel="noopener noreferrer" data-en="Haerang's Korean channel ↗">해랑한국어 채널 ↗</a>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -3783,6 +3840,42 @@
     build(vowBox, VOWELS);
   }
   renderHero24Quick();
+
+  // 📺 1-min consonant · vowel principle video accordion right under the 24-letter card.
+  // Lazy & copyright-safe: no <iframe> on page load — the official youtube-nocookie embed is
+  // created only when the user taps the button, and removed again (stopping playback) on close.
+  const hero24VideoBtn = $('hero24VideoBtn');
+  if (hero24VideoBtn) {
+    const hero24VideoPanel = $('hero24VideoPanel');
+    const hero24VideoFrame = $('hero24VideoFrame');
+    const HERO_VIDEO_EMBED = 'https://www.youtube-nocookie.com/embed/EKX3H1k4EwE?rel=0';
+    let hero24VideoOpen = false;
+    hero24VideoBtn.addEventListener('click', () => {
+      hero24VideoOpen = !hero24VideoOpen;
+      hero24VideoBtn.setAttribute('aria-expanded', hero24VideoOpen ? 'true' : 'false');
+      const openTxt = $('hero24VideoBtnOpen'), closeTxt = $('hero24VideoBtnClose');
+      if (openTxt) openTxt.classList.toggle('hidden', hero24VideoOpen);
+      if (closeTxt) closeTxt.classList.toggle('hidden', !hero24VideoOpen);
+      if (!hero24VideoPanel || !hero24VideoFrame) return;
+      if (hero24VideoOpen) {
+        if (!hero24VideoFrame.firstChild) {
+          const ifr = document.createElement('iframe');
+          ifr.src = HERO_VIDEO_EMBED;
+          ifr.title = '한글 자음·모음 원리 1분 영상 · Haerang\'s Korean';
+          ifr.setAttribute('loading', 'lazy');
+          ifr.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
+          ifr.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+          ifr.setAttribute('allowfullscreen', '');
+          hero24VideoFrame.appendChild(ifr);
+        }
+        hero24VideoPanel.classList.remove('hidden');
+        analyticsSend('tab_open', 'hero_vid');
+      } else {
+        hero24VideoPanel.classList.add('hidden');
+        hero24VideoFrame.replaceChildren();
+      }
+    });
+  }
 
   // 1. Jamo
   function selectJamo(item, shouldSpeak) {
