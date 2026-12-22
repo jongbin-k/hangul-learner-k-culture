@@ -1908,6 +1908,7 @@ def _looks_translated(src, out, tl):
 _GOOGLE_PACE_LOCK = threading.Lock()
 _GOOGLE_LAST = [0.0]
 _GOOGLE_MIN_INTERVAL = 0.05
+_GOOGLE_BLOCK_UNTIL = [0.0]
 
 
 def _google_pace():
@@ -1943,6 +1944,8 @@ def _google_single(text, sl, tl, client):
                             src_rom = s[3]
                 detected = data[2] if len(data) > 2 and isinstance(data[2], str) else sl
                 res.update(text=translated, ko_rom=ko_rom, src_rom=src_rom, lang=detected)
+        elif r.status_code == 429:
+            _GOOGLE_BLOCK_UNTIL[0] = time.time() + 180
     except Exception:
         pass
     return res
@@ -1969,6 +1972,8 @@ def _google_t_at(text, sl, tl):
                     out = d[0][0].strip()
             if out:
                 res["text"] = out
+        elif r.status_code == 429:
+            _GOOGLE_BLOCK_UNTIL[0] = time.time() + 180
     except Exception:
         pass
     return res
@@ -1993,6 +1998,8 @@ def _google_clients5(text, sl, tl):
                 elif isinstance(first, list) and first and isinstance(first[0], str):
                     det = first[1] if len(first) > 1 and isinstance(first[1], str) else sl
                     res.update(text=first[0].strip(), lang=det)
+        elif r.status_code == 429:
+            _GOOGLE_BLOCK_UNTIL[0] = time.time() + 180
     except Exception:
         pass
     return res
@@ -2213,7 +2220,7 @@ def _mymemory_request(q, sl, tl):
         )
         if r.status_code == 429:
             with _MM_LOCK:
-                _MM_BLOCK_UNTIL[0] = time.time() + 120
+                _MM_BLOCK_UNTIL[0] = time.time() + 300
             return None
         if r.status_code != 200:
             return None
@@ -2262,6 +2269,104 @@ def _mymemory_translate(text, sl, tl):
     return res
 
 
+# --- Mozhi public frontends (keyless; proxy Google / Yandex / DuckDuckGo) ---
+# Render's shared egress IP gets HTTP 429 from Google, 401 from Bing and the daily
+# MyMemory quota, so these community Mozhi instances (which call the same engines
+# from their own servers) are the working backbone of the fallback chain.
+_MOZHI_INSTANCES = [
+    "https://mozhi.catsarch.com",
+    "https://mozhi.aryak.me",
+    "https://translate.projectsegfau.lt",
+    "https://mozhi.ducks.party",
+    "https://mozhi.pussthecat.org",
+    "https://mozhi.adminforge.de",
+]
+_MOZHI_ENGINES = ("google", "yandex", "duckduckgo")
+_MOZHI_LANG_MAP = {
+    "yandex": {"zh-cn": "zh", "zh-tw": "zh"},
+    "duckduckgo": {"tl": "fil"},
+}
+_MOZHI_UNSUPPORTED = {
+    "duckduckgo": {"zh-cn", "mn", "uz"},
+}
+_MOZHI_STATE = {}  # (host, engine) -> cooldown expiry
+_MOZHI_LOCK = threading.Lock()
+_MOZHI_PACE_LOCK = threading.Lock()
+_MOZHI_LAST = [0.0]
+_MOZHI_SEM = threading.Semaphore(3)
+_MOZHI_UA = "Mozilla/5.0 (compatible; HangulLearnerKCulture/1.0)"
+
+
+def _mozhi_lang(engine, code):
+    c = _norm_lang(code)
+    if c in ("", "auto", "autodetect"):
+        return "auto"
+    mapped = _MOZHI_LANG_MAP.get(engine, {}).get(c)
+    if mapped:
+        return mapped
+    # Mozhi wants the region subtag capitalised for Chinese.
+    if c == "zh-cn":
+        return "zh-CN"
+    if c == "zh-tw":
+        return "zh-TW"
+    return c
+
+
+def _mozhi_pace():
+    with _MOZHI_PACE_LOCK:
+        wait = 0.08 - (time.time() - _MOZHI_LAST[0])
+        if wait > 0:
+            time.sleep(wait)
+        _MOZHI_LAST[0] = time.time()
+
+
+def _mozhi_translate(text, sl, tl):
+    res = {"text": "", "ko_rom": "", "src_rom": "", "lang": sl}
+    tl_n = _norm_lang(tl)
+    for engine in _MOZHI_ENGINES:
+        if tl_n in _MOZHI_UNSUPPORTED.get(engine, ()):
+            continue
+        from_code = _mozhi_lang(engine, sl)
+        to_code = _mozhi_lang(engine, tl)
+        for host in _MOZHI_INSTANCES:
+            key = (host, engine)
+            with _MOZHI_LOCK:
+                if time.time() < _MOZHI_STATE.get(key, 0):
+                    continue
+            try:
+                _mozhi_pace()
+                with _MOZHI_SEM:
+                    r = requests.post(
+                        host + "/api/translate",
+                        data={"engine": engine, "from": from_code, "to": to_code, "text": text},
+                        headers={"User-Agent": _MOZHI_UA},
+                        timeout=8,
+                    )
+                if r.status_code == 200:
+                    try:
+                        d = r.json()
+                    except Exception:
+                        d = {}
+                    out = (d.get("translated-text") or "").strip() if isinstance(d, dict) else ""
+                    if out and _looks_translated(text, out, tl):
+                        res.update(text=out, lang=(d.get("detected") or sl))
+                        return res
+                    # 200 but empty / rejected: cool this host+engine down for a while.
+                    with _MOZHI_LOCK:
+                        _MOZHI_STATE[key] = time.time() + 600
+                    continue
+                # 400/500 = this host+engine cannot serve the pair right now
+                # (Google 429 on that host, unsupported code…): back off.
+                if "language code invalid" in (r.text or "").lower():
+                    break  # every instance uses the same code table — try next engine
+                with _MOZHI_LOCK:
+                    _MOZHI_STATE[key] = time.time() + 300
+            except Exception:
+                with _MOZHI_LOCK:
+                    _MOZHI_STATE[key] = time.time() + 120
+    return res
+
+
 def _translate_any(text, sl="en", tl="ko"):
     text = (text or "").strip()
     empty = {"text": "", "ko_rom": "", "src_rom": "", "lang": sl}
@@ -2271,24 +2376,35 @@ def _translate_any(text, sl="en", tl="ko"):
         return {"text": text, "ko_rom": "", "src_rom": "", "lang": sl}
 
     # 1) Google web endpoints — try the browser-widget client (at) first because
-    #    gtx/dict-chrome-ex are the ones Google 429s on shared cloud IPs.
-    for client in ("at", "gtx"):
-        cand = _google_single(text, sl, tl, client)
-        if _looks_translated(text, cand["text"], tl):
-            return cand
-    cand = _google_t_at(text, sl, tl)
-    if _looks_translated(text, cand["text"], tl):
-        return cand
-    cand = _google_clients5(text, sl, tl)
+    #    gtx/dict-chrome-ex are the ones Google 429s on shared cloud IPs. Once a
+    #    429 is seen, skip Google directly for a few minutes.
+    if time.time() >= _GOOGLE_BLOCK_UNTIL[0]:
+        for client in ("at", "gtx"):
+            cand = _google_single(text, sl, tl, client)
+            if _looks_translated(text, cand["text"], tl):
+                return cand
+            if time.time() < _GOOGLE_BLOCK_UNTIL[0]:
+                break
+        if time.time() >= _GOOGLE_BLOCK_UNTIL[0]:
+            cand = _google_t_at(text, sl, tl)
+            if _looks_translated(text, cand["text"], tl):
+                return cand
+        if time.time() >= _GOOGLE_BLOCK_UNTIL[0]:
+            cand = _google_clients5(text, sl, tl)
+            if _looks_translated(text, cand["text"], tl):
+                return cand
+
+    # 2) Mozhi public frontends (proxy Google/Yandex/DuckDuckGo from their IPs).
+    cand = _mozhi_translate(text, sl, tl)
     if _looks_translated(text, cand["text"], tl):
         return cand
 
-    # 2) Bing Translator web widget (no key, short-lived session token).
+    # 3) Bing Translator web widget (no key, short-lived session token).
     cand = _bing_translate(text, sl, tl)
     if _looks_translated(text, cand["text"], tl):
         return cand
 
-    # 3) MyMemory — free, keyless, last resort.
+    # 4) MyMemory — free, keyless, last resort.
     cand = _mymemory_translate(text, sl, tl)
     if _looks_translated(text, cand["text"], tl):
         return cand
@@ -2736,7 +2852,7 @@ def translate_batch():
     texts = [str(t or "")[:300] for t in texts[:60]]
     if tl == sl or tl == "ko":
         return jsonify(ok=True, lang=tl, translations=texts)
-    if tl not in SUPPORTED_LANGS:
+    if tl not in SUPPORTED_LANGS.values():
         tl = "en"
     try:
         results = [""] * len(texts)
@@ -2792,84 +2908,6 @@ def translate_batch():
         )
     except Exception as e:
         return jsonify(ok=False, error=f"번역 실패: {e}"), 502
-
-
-@app.get("/api/_trdiag")
-def _trdiag():
-    q = (request.args.get("q") or "안녕하세요").strip()
-    sl = request.args.get("sl") or "ko"
-    tl = request.args.get("tl") or "en"
-    out = {}
-    for c in ("at", "gtx"):
-        try:
-            t0 = time.time()
-            r = requests.get(
-                "https://translate.googleapis.com/translate_a/single",
-                params={"client": c, "sl": sl, "tl": tl, "dt": ["t", "rm"], "q": q},
-                headers={"User-Agent": "Mozilla/5.0"}, timeout=6,
-            )
-            out["g_single_" + c] = [r.status_code, round(time.time() - t0, 2), r.text[:90]]
-        except Exception as e:
-            out["g_single_" + c] = "ERR " + type(e).__name__ + " " + str(e)[:80]
-    try:
-        t0 = time.time()
-        r = requests.get(
-            "https://translate.googleapis.com/translate_a/t",
-            params={"client": "at", "sl": sl, "tl": tl, "q": q},
-            headers={"User-Agent": "Mozilla/5.0"}, timeout=6,
-        )
-        out["g_at_t"] = [r.status_code, round(time.time() - t0, 2), r.text[:90]]
-    except Exception as e:
-        out["g_at_t"] = "ERR " + type(e).__name__ + " " + str(e)[:80]
-    try:
-        t0 = time.time()
-        r = requests.get(
-            "https://clients5.google.com/translate_a/t",
-            params={"client": "dict-chrome-ex", "sl": sl, "tl": tl, "q": q},
-            headers={"User-Agent": "Mozilla/5.0"}, timeout=6,
-        )
-        out["g_clients5"] = [r.status_code, round(time.time() - t0, 2), r.text[:90]]
-    except Exception as e:
-        out["g_clients5"] = "ERR " + type(e).__name__ + " " + str(e)[:80]
-    try:
-        t0 = time.time()
-        s = requests.Session()
-        s.headers.update({"User-Agent": _BING_UA, "Accept-Language": "en-US,en;q=0.9"})
-        page = s.get("https://www.bing.com/translator", timeout=8)
-        html = page.text or ""
-        m = re.search(r'params_AbusePreventionHelper\s*=\s*\[([0-9]+),\s*"([^"]+)"', html)
-        ig = re.search(r'IG:"([^"]+)"', html)
-        iid = re.search(r'data-iid="([^"]+)"', html)
-        out["bing_page"] = [page.status_code, len(html), bool(m), round(time.time() - t0, 2)]
-        if m:
-            t1 = time.time()
-            r = s.post(
-                "https://www.bing.com/ttranslatev3",
-                params={"isVertical": "1", "IG": ig.group(1) if ig else "",
-                        "IID": iid.group(1) if iid else "translator.5028"},
-                data={"fromLang": sl, "to": tl, "text": q, "token": m.group(2), "key": m.group(1)},
-                timeout=8,
-            )
-            out["bing_tr"] = [r.status_code, round(time.time() - t1, 2), r.text[:140]]
-    except Exception as e:
-        out["bing"] = "ERR " + type(e).__name__ + " " + str(e)[:80]
-    try:
-        t0 = time.time()
-        r = requests.get(
-            "https://api.mymemory.translated.net/get",
-            params={"q": q, "langpair": f"{sl}|{tl}"},
-            headers={"User-Agent": "Mozilla/5.0"}, timeout=8,
-        )
-        snippet = r.text[:220]
-        out["mymemory"] = [r.status_code, round(time.time() - t0, 2), snippet]
-    except Exception as e:
-        out["mymemory"] = "ERR " + type(e).__name__ + " " + str(e)[:80]
-    out["ip"] = ""
-    try:
-        out["ip"] = requests.get("https://api.ipify.org", timeout=5).text
-    except Exception as e:
-        out["ip"] = "ERR " + type(e).__name__
-    return jsonify(out)
 
 
 # --- ⭐ 나도 K-스타 (Be a K-Star!) — creator video & token plaza (SQLite: kstar.db) ---
