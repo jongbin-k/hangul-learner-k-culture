@@ -2842,7 +2842,10 @@ def _gtranslate(text, tl, sl="ko"):
 def translate_batch():
     body = request.get_json(silent=True) or {}
     tl_raw = (body.get("lang") or "en").strip()
-    tl = tl_raw if tl_raw in SUPPORTED_LANGS else SUPPORTED_LANGS.get(tl_raw.lower(), "")
+    if tl_raw in SUPPORTED_LANGS.values():
+        tl = tl_raw
+    else:
+        tl = SUPPORTED_LANGS.get(tl_raw.lower(), "")
     if not tl:
         tl = "en"
     sl = (body.get("sl") or "ko").strip()
