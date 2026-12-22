@@ -801,6 +801,26 @@
   }
   .kstar-act-btn:active { transform: scale(0.97); }
   .kstar-act-btn.liked { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .kstar-act-btn.share { border-color: var(--blue); color: var(--blue); font-weight: 800; }
+  .kstar-act-btn.share:active { transform: scale(0.97); }
+  /* ⭐ 나도 K-스타: my contribution / token summary card + tiers */
+  .kstar-me-card {
+    background: var(--surface-soft); border: 1.5px solid var(--border);
+    border-radius: 14px; padding: 10px 12px; margin-bottom: 10px;
+    display: flex; flex-direction: column; gap: 5px; min-width: 0; overflow-wrap: anywhere;
+  }
+  .kstar-me-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .kstar-me-title { font-size: 13px; font-weight: 800; color: var(--ink); display: inline-flex; align-items: center; gap: 4px; }
+  .kstar-me-tokens { font-size: 13px; font-weight: 800; color: var(--accent); white-space: nowrap; }
+  .kstar-me-breakdown { font-size: 12.5px; font-weight: 700; color: var(--ink); line-height: 1.45; }
+  .kstar-me-hint { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .kstar-tier-badge { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; }
+  .kstar-rank-row.me { border-color: var(--blue); background: var(--blue-soft); }
+  .kstar-card.highlight { animation: kstar-highlight-pulse 1.1s ease-in-out 2; }
+  @keyframes kstar-highlight-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
+    30% { box-shadow: 0 0 0 3px var(--accent); }
+  }
   .kstar-stat-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
   .kstar-stat-box {
     background: var(--surface-soft); border: 1.5px solid var(--border);
@@ -1836,8 +1856,9 @@
         <div class="kstar-token-pill" aria-live="polite">🪙 <span data-en="My tokens:">내 토큰:</span> <strong id="kstarTokenNum">0</strong></div>
         <button id="kstarUploadBtn" class="btn btn-primary kstar-upload-btn" type="button" data-en="➕ Post my video">➕ 내 영상 올리기</button>
       </div>
+      <div id="kstarMeCard" class="kstar-me-card" aria-live="polite"></div>
       <div class="kstar-rule-bar">
-        <div class="kstar-rule-main" data-en="Post a video +10 tokens · Get a like +2 tokens · Ranking &amp; badges">영상 등록 +10 토큰 · 좋아요 받기 +2 토큰 · 랭킹 &amp; 배지</div>
+        <div class="kstar-rule-main" data-en="Post a video +10 tokens · Share +3 tokens · Get a like +2 tokens · Ranking &amp; badges">영상 등록 +10 토큰 · 공유 +3 토큰 · 좋아요 받기 +2 토큰 · 랭킹 &amp; 배지</div>
         <div class="kstar-rule-note" data-en="※ In-app activity points only — not cash or cryptocurrency.">※ 앱 내 활동 포인트 · 현금/암호화폐 아님</div>
       </div>
       <div id="kstarOfflineNote" class="notice hidden" data-en="You are on a view-only link. The 6 official K-Star videos below are shown; posting, likes and reports are available in the Pickle app.">지금은 보기 전용 링크예요. 아래 6개의 공식 K-스타 영상이 보이며, 새 영상 등록·좋아요·신고는 피클 앱에서 할 수 있어요.</div>
@@ -1859,7 +1880,7 @@
       </section>
       <section id="kstarRankView" class="hidden">
         <div id="kstarStatStrip" class="kstar-stat-strip"></div>
-        <div id="kstarRankSub" class="notice" style="margin:0 0 10px;" data-en="Ranked by tokens earned: +10 per upload, +2 per like received.">영상 등록 +10 토큰, 좋아요 받기 +2 토큰으로 쌓인 순위예요.</div>
+        <div id="kstarRankSub" class="notice" style="margin:0 0 10px;" data-en="Ranked by tokens earned: +10 per upload, +3 per share, +2 per like received. The breakdown shows how each person earned them.">영상 등록 +10, 공유 +3, 좋아요 받기 +2 토큰으로 쌓인 순위예요. 기여도로 토큰이 어떻게 쌓였는지 한눈에 볼 수 있어요.</div>
         <div id="kstarPodium" class="kstar-podium"></div>
         <div id="kstarRankList"></div>
         <div id="kstarRankEmpty" class="notice hidden" style="text-align:center; padding:18px 8px;" data-en="No ranking yet. Post the first video and take #1!">아직 랭킹이 비어 있어요. 첫 영상을 올리고 1위를 차지해 보세요!</div>
@@ -1978,11 +1999,11 @@
 <div class="kstar-modal-backdrop hidden" id="kstarCopyModal" role="dialog" aria-modal="true" aria-labelledby="kstarCopyModalTitle">
   <div class="kstar-modal-sheet">
     <div class="kstar-modal-head">
-      <h2 class="kstar-modal-title" id="kstarCopyModalTitle"><span aria-hidden="true">📋</span> <span data-en="Copy video link">영상 주소 복사</span></h2>
+      <h2 class="kstar-modal-title" id="kstarCopyModalTitle"><span aria-hidden="true">📋</span> <span id="kstarCopyModalTitleText" data-en="Copy video link">영상 주소 복사</span></h2>
       <button type="button" class="kstar-modal-close" id="kstarCloseCopy" aria-label="닫기">✕</button>
     </div>
     <div style="display:grid; gap:12px;">
-      <p class="kstar-copy-guide" data-en="Press and hold the link below to copy it, then paste it into the YouTube or TikTok app.">아래 주소를 길게 눌러 복사한 뒤 YouTube·틱톡 앱에 붙여넣어 열어 보세요.</p>
+      <p class="kstar-copy-guide" id="kstarCopyGuide" data-en="Press and hold the link below to copy it, then paste it into the YouTube or TikTok app.">아래 주소를 길게 눌러 복사한 뒤 YouTube·틱톡 앱에 붙여넣어 열어 보세요.</p>
       <div class="kstar-copy-url" id="kstarCopyUrlText" tabindex="0"></div>
       <button type="button" class="btn btn-primary kstar-submit-btn" id="kstarCopySelectBtn">📋 <span data-en="Select link">주소 전체 선택</span></button>
       <p class="kstar-copy-status" id="kstarCopyStatus" role="status" aria-live="polite"></p>
@@ -5244,18 +5265,18 @@
     };
     // View-only fallback seeds (same 6 official videos as the backend seeds; newest first)
     const KSTAR_SEED_FALLBACK = [
-      { id:6, url:'https://www.youtube.com/watch?v=BMAU0lI8HWA', platform:'youtube', category:'korea', title:'경복궁 4K 실감 워킹 투어 (한복·벚꽃)', desc:'한복 입고 걷는 경복궁 4K 산책 — 외국인 친구에게 가장 먼저 보여 주고 싶은 한국 풍경', creator_name:'Seoul Guide', creator_label:'u_edf981', creator_tokens:20, likes:0, created_at:'2026-12-20T10:00:00Z' },
-      { id:5, url:'https://www.youtube.com/watch?v=GWdwizX9LDg', platform:'youtube', category:'talent', title:'부채춤 — 한국 전통 꽃물결 군무 레전드', desc:'부채가 꽃처럼 피어나는 한국 전통 춤의 정수, 4분 26초의 압도적인 군무', creator_name:'Talent Stage', creator_label:'u_963ca6', creator_tokens:20, likes:0, created_at:'2026-12-20T09:00:00Z' },
-      { id:4, url:'https://www.youtube.com/watch?v=3P1CnWI62Ik', platform:'youtube', category:'korea', title:'Feel the Rhythm of Korea: SEOUL (범 내려온다)', desc:'한국 전통 사자춤과 서울 도심이 만난 전 세계 히트 영상 — K-컬처의 매력을 한눈에', creator_name:'Seoul Guide', creator_label:'u_edf981', creator_tokens:20, likes:0, created_at:'2026-12-19T12:00:00Z' },
-      { id:3, url:'https://www.youtube.com/watch?v=3jh0XmZQHNc', platform:'youtube', category:'talent', title:'태권도 시범단 — 미국 AGT 골든버저 레전드 무대', desc:'3분 32초에 쏟아진 공중 발차기! 전 세계가 기립박수를 보낸 장기자랑 무대', creator_name:'Talent Stage', creator_label:'u_963ca6', creator_tokens:20, likes:0, created_at:'2026-12-19T11:00:00Z' },
-      { id:2, url:'https://www.youtube.com/watch?v=YEW1e7UO684', platform:'youtube', category:'food', title:"난타(NANTA) 'Cookin'' — 주방이 무대가 되는 한국 대표 공연", desc:"칼과 행주, 주방 도구가 악기가 되는 비언어 타악 퍼포먼스! 한국의 '쿠킹' 쇼 하이라이트", creator_name:'Hansik Lab', creator_label:'u_2e7261', creator_tokens:10, likes:0, created_at:'2026-12-19T10:00:00Z' },
-      { id:1, url:'https://www.youtube.com/watch?v=0Ts2f46WoO8', platform:'youtube', category:'dance', title:'K-댄스 — 1MILLION × 진조크루 콜라보', desc:'세계가 반한 K-댄스! 1MILLION과 진조크루가 함께 만든 압도적인 콜라보 무대', creator_name:'K-Dance Club', creator_label:'u_ef69ea', creator_tokens:10, likes:0, created_at:'2026-12-19T09:00:00Z' }
+      { id:6, url:'https://www.youtube.com/watch?v=BMAU0lI8HWA', platform:'youtube', category:'korea', title:'경복궁 4K 실감 워킹 투어 (한복·벚꽃)', desc:'한복 입고 걷는 경복궁 4K 산책 — 외국인 친구에게 가장 먼저 보여 주고 싶은 한국 풍경', creator_name:'Seoul Guide', creator_label:'u_edf981', creator_tokens:20, likes:0, shares:0, created_at:'2026-12-20T10:00:00Z' },
+      { id:5, url:'https://www.youtube.com/watch?v=GWdwizX9LDg', platform:'youtube', category:'talent', title:'부채춤 — 한국 전통 꽃물결 군무 레전드', desc:'부채가 꽃처럼 피어나는 한국 전통 춤의 정수, 4분 26초의 압도적인 군무', creator_name:'Talent Stage', creator_label:'u_963ca6', creator_tokens:20, likes:0, shares:0, created_at:'2026-12-20T09:00:00Z' },
+      { id:4, url:'https://www.youtube.com/watch?v=3P1CnWI62Ik', platform:'youtube', category:'korea', title:'Feel the Rhythm of Korea: SEOUL (범 내려온다)', desc:'한국 전통 사자춤과 서울 도심이 만난 전 세계 히트 영상 — K-컬처의 매력을 한눈에', creator_name:'Seoul Guide', creator_label:'u_edf981', creator_tokens:20, likes:0, shares:0, created_at:'2026-12-19T12:00:00Z' },
+      { id:3, url:'https://www.youtube.com/watch?v=3jh0XmZQHNc', platform:'youtube', category:'talent', title:'태권도 시범단 — 미국 AGT 골든버저 레전드 무대', desc:'3분 32초에 쏟아진 공중 발차기! 전 세계가 기립박수를 보낸 장기자랑 무대', creator_name:'Talent Stage', creator_label:'u_963ca6', creator_tokens:20, likes:0, shares:0, created_at:'2026-12-19T11:00:00Z' },
+      { id:2, url:'https://www.youtube.com/watch?v=YEW1e7UO684', platform:'youtube', category:'food', title:"난타(NANTA) 'Cookin'' — 주방이 무대가 되는 한국 대표 공연", desc:"칼과 행주, 주방 도구가 악기가 되는 비언어 타악 퍼포먼스! 한국의 '쿠킹' 쇼 하이라이트", creator_name:'Hansik Lab', creator_label:'u_2e7261', creator_tokens:10, likes:0, shares:0, created_at:'2026-12-19T10:00:00Z' },
+      { id:1, url:'https://www.youtube.com/watch?v=0Ts2f46WoO8', platform:'youtube', category:'dance', title:'K-댄스 — 1MILLION × 진조크루 콜라보', desc:'세계가 반한 K-댄스! 1MILLION과 진조크루가 함께 만든 압도적인 콜라보 무대', creator_name:'K-Dance Club', creator_label:'u_ef69ea', creator_tokens:10, likes:0, shares:0, created_at:'2026-12-19T09:00:00Z' }
     ];
     const KSTAR_SEED_BOARD = [
-      { rank:1, name:'Seoul Guide', label:'u_edf981', balance:20, uploads:2, likes_received:0 },
-      { rank:2, name:'Talent Stage', label:'u_963ca6', balance:20, uploads:2, likes_received:0 },
-      { rank:3, name:'Hansik Lab', label:'u_2e7261', balance:10, uploads:1, likes_received:0 },
-      { rank:4, name:'K-Dance Club', label:'u_ef69ea', balance:10, uploads:1, likes_received:0 }
+      { rank:1, name:'Seoul Guide', label:'u_edf981', balance:20, tokens:20, uploads:2, uploads_count:2, shares_count:0, likes_received:0, tier:'🥈' },
+      { rank:2, name:'Talent Stage', label:'u_963ca6', balance:20, tokens:20, uploads:2, uploads_count:2, shares_count:0, likes_received:0, tier:'🥈' },
+      { rank:3, name:'Hansik Lab', label:'u_2e7261', balance:10, tokens:10, uploads:1, uploads_count:1, shares_count:0, likes_received:0, tier:'🥉' },
+      { rank:4, name:'K-Dance Club', label:'u_ef69ea', balance:10, tokens:10, uploads:1, uploads_count:1, shares_count:0, likes_received:0, tier:'🥉' }
     ];
     const KSTAR_COLLECT_EN = [
       'All', 'K-pop Dance', 'Be a Model', 'Cool Gadgets', 'Korean Food', 'Talent Show', 'About Korea',
@@ -5277,7 +5298,19 @@
       "Couldn't copy automatically. Press and hold the link above to copy it.",
       'This is a view-only link. Please use this feature in the Pickle app.',
       'Watch now', 'Open on YouTube', 'Open on TikTok',
-      'Original channel', 'View original', 'Watch on YouTube original'
+      'Original channel', 'View original', 'Watch on YouTube original',
+      // Share +3 tokens & contribution breakdown
+      'Share +3', 'Share this video and earn +3 tokens',
+      '+3 tokens earned for sharing!', 'Already claimed today for this video.',
+      'My contribution · My tokens',
+      'Post or share a video and your contribution will show up here. (+10 upload · +3 share · +2 like)',
+      'Copy share link',
+      'Press and hold the link below to copy it, then paste it to share with friends.',
+      '✅ Copied! Paste it to share with friends.',
+      "Couldn't copy automatically. Press and hold the link above to copy it.",
+      'Contribution: 📤 uploads · 🔗 shares · ❤️ likes',
+      'K-Star Legend (100+ tokens)', 'Gold (50+ tokens)', 'Silver (20+ tokens)', 'Bronze (under 20 tokens)',
+      'Me', 'Be a K-Star'
     ];
 
     const kstarState = {
@@ -5286,8 +5319,8 @@
       videos: KSTAR_SEED_FALLBACK.slice(),
       leaderboard: KSTAR_SEED_BOARD.slice(),
       stats: { total_videos: KSTAR_SEED_FALLBACK.length, total_likes: 0, total_tokens: 60 },
-      me: { name: '', balance: 0, uploads: 0, likes_received: 0, liked_ids: [] },
-      uploadCategory: 'dance', reportTarget: null, reportReasonIdx: 0, copyOk: null, busy: false,
+      me: { name: '', balance: 0, tokens: 0, uploads: 0, uploads_count: 0, shares_count: 0, likes_received: 0, tier: '🥉', liked_ids: [] },
+      uploadCategory: 'dance', reportTarget: null, reportReasonIdx: 0, copyOk: null, copyMode: 'video', busy: false, sharing: false,
       metaSeq: 0, meta: null, metaUrl: ''
     };
     let kstarLastFocus = null;
@@ -5414,14 +5447,55 @@
         ? data.stats
         : { total_videos: kstarState.videos.length, total_likes: 0, total_tokens: 0 };
       if (data.me && typeof data.me === 'object') {
-        kstarState.me = {
-          name: data.me.name || '',
-          balance: Number(data.me.balance) || 0,
-          uploads: Number(data.me.uploads) || 0,
-          likes_received: Number(data.me.likes_received) || 0,
-          liked_ids: Array.isArray(data.me.liked_ids) ? data.me.liked_ids : []
-        };
+        kstarApplyMe(data);
       }
+    }
+    function kstarApplyMe(d) {
+      const src = d && d.me && typeof d.me === 'object' ? d.me : (d && typeof d === 'object' ? d : null);
+      if (!src) return false;
+      if (src.balance === undefined && src.tokens === undefined && src.shares_count === undefined) return false;
+      if (src.name !== undefined) kstarState.me.name = src.name || '';
+      if (src.balance !== undefined) kstarState.me.balance = Number(src.balance) || 0;
+      kstarState.me.tokens = src.tokens !== undefined ? (Number(src.tokens) || 0) : kstarState.me.balance;
+      if (src.uploads !== undefined) kstarState.me.uploads = Number(src.uploads) || 0;
+      kstarState.me.uploads_count = src.uploads_count !== undefined ? (Number(src.uploads_count) || 0) : kstarState.me.uploads;
+      if (src.shares_count !== undefined) kstarState.me.shares_count = Number(src.shares_count) || 0;
+      if (src.likes_received !== undefined) kstarState.me.likes_received = Number(src.likes_received) || 0;
+      kstarState.me.tier = src.tier || kstarTier(kstarState.me.balance);
+      if (Array.isArray(src.liked_ids)) kstarState.me.liked_ids = src.liked_ids;
+      return true;
+    }
+    // Contribution tier badge from total tokens (mirrors _kstar_tier on the server).
+    function kstarTier(tokens) {
+      const t = Number(tokens) || 0;
+      if (t >= 100) return '👑';
+      if (t >= 50) return '🥇';
+      if (t >= 20) return '🥈';
+      return '🥉';
+    }
+    function kstarTierTitle(tier) {
+      const map = {
+        '👑': ['K-스타 레전드 (100+ 토큰)', 'K-Star Legend (100+ tokens)'],
+        '🥇': ['골드 (50+ 토큰)', 'Gold (50+ tokens)'],
+        '🥈': ['실버 (20+ 토큰)', 'Silver (20+ tokens)'],
+        '🥉': ['브론즈 (20 토큰 미만)', 'Bronze (under 20 tokens)']
+      };
+      const pair = map[tier];
+      return pair ? L(pair[0], pair[1]) : '';
+    }
+    // Compact contribution breakdown: 📤 2 (+20) · 🔗 3 (+9) · ❤️ 5 (+10)
+    function kstarBreakdownText(it) {
+      const up = Number(it.uploads_count != null ? it.uploads_count : it.uploads) || 0;
+      const sh = Number(it.shares_count) || 0;
+      const lk = Number(it.likes_received) || 0;
+      return '📤 ' + up + ' (+' + (up * 10) + ') · 🔗 ' + sh + ' (+' + (sh * 3) + ') · ❤️ ' + lk + ' (+' + (lk * 2) + ')';
+    }
+    function kstarTierNode(tokens, tier) {
+      const t = tier || kstarTier(tokens);
+      const node = kstarEl('span', 'kstar-tier-badge', t);
+      const title = kstarTierTitle(t);
+      if (title) node.setAttribute('title', title);
+      return node;
     }
     function kstarLoadFeed(force) {
       if (kstarState.loading) return Promise.resolve();
@@ -5465,6 +5539,7 @@
     }
     function kstarBuildCard(v, likedSet, ranks) {
       const card = kstarEl('article', 'kstar-card');
+      card.dataset.kstarId = String(Number(v.id) || 0);
       const top = kstarEl('div', 'kstar-card-top');
       const isTikTok = v.platform === 'tiktok';
       top.appendChild(kstarEl('span', 'kstar-badge ' + (isTikTok ? 'tiktok' : 'youtube'), isTikTok ? '♪ TikTok' : '▶ YouTube'));
@@ -5534,6 +5609,15 @@
       likeBtn.addEventListener('click', () => kstarToggleLike(v));
       actions.appendChild(likeBtn);
 
+      const shareBtn = kstarEl('button', 'kstar-act-btn share');
+      shareBtn.type = 'button';
+      shareBtn.appendChild(kstarEl('span', 'share-ic', '🔗'));
+      shareBtn.appendChild(document.createTextNode(' ' + L('공유 +3', 'Share +3')));
+      if (Number(v.shares) > 0) shareBtn.appendChild(kstarEl('strong', 'share-count', ' ' + Number(v.shares)));
+      shareBtn.setAttribute('aria-label', L('이 영상 공유하고 +3 토큰 받기', 'Share this video and earn +3 tokens'));
+      shareBtn.addEventListener('click', () => kstarShareVideo(v));
+      actions.appendChild(shareBtn);
+
       const copyBtn = kstarEl('button', 'kstar-act-btn', '📋 ' + L('주소 복사', 'Copy link'));
       copyBtn.type = 'button';
       copyBtn.addEventListener('click', () => kstarOpenCopyModal(v));
@@ -5573,9 +5657,33 @@
       items.forEach(v => list.appendChild(kstarBuildCard(v, likedSet, ranks)));
     }
     function kstarRankMeta(it) {
-      const up = appLang === 'ko' ? ('영상 ' + (it.uploads || 0)) : kstarPluralCount(it.uploads || 0, 'video', 'videos');
-      const lk = appLang === 'ko' ? ('좋아요 ' + (it.likes_received || 0)) : kstarPluralCount(it.likes_received || 0, 'like', 'likes');
-      return up + ' · ' + lk;
+      return kstarBreakdownText(it);
+    }
+    function kstarRenderMeCard() {
+      const box = $('kstarMeCard'); if (!box) return;
+      box.replaceChildren();
+      const me = kstarState.me || {};
+      const tokens = Number(me.balance != null ? me.balance : me.tokens) || 0;
+      const tier = me.tier || kstarTier(tokens);
+      const up = Number(me.uploads_count != null ? me.uploads_count : me.uploads) || 0;
+      const sh = Number(me.shares_count) || 0;
+      const lk = Number(me.likes_received) || 0;
+      const head = kstarEl('div', 'kstar-me-head');
+      const title = kstarEl('span', 'kstar-me-title');
+      title.appendChild(kstarTierNode(tokens, tier));
+      title.appendChild(document.createTextNode(' ' + L('내 기여도 · 내 토큰', 'My contribution · My tokens')));
+      head.appendChild(title);
+      head.appendChild(kstarEl('span', 'kstar-me-tokens', '🪙 ' + tokens));
+      box.appendChild(head);
+      const bd = kstarEl('div', 'kstar-me-breakdown', kstarBreakdownText({ uploads_count: up, shares_count: sh, likes_received: lk }));
+      bd.setAttribute('title', L('기여도: 📤 업로드 · 🔗 공유 · ❤️ 좋아요', 'Contribution: 📤 uploads · 🔗 shares · ❤️ likes'));
+      box.appendChild(bd);
+      if (up + sh + lk === 0) {
+        box.appendChild(kstarEl('div', 'kstar-me-hint', L(
+          '영상을 올리거나 공유하면 여기에 기여도가 쌓여요. (+10 업로드 · +3 공유 · +2 좋아요)',
+          'Post or share a video and your contribution will show up here. (+10 upload · +3 share · +2 like)'
+        )));
+      }
     }
     function kstarRenderRank() {
       const stats = kstarState.stats || {};
@@ -5607,17 +5715,27 @@
         const node = kstarEl('div', 'kstar-podium-item place-' + entry.place);
         node.appendChild(kstarEl('div', 'kstar-podium-medal', KSTAR_MEDALS[entry.place]));
         node.appendChild(kstarEl('div', 'kstar-podium-name', it.name));
-        node.appendChild(kstarEl('div', 'kstar-podium-tokens', '🪙 ' + it.balance));
-        node.appendChild(kstarEl('div', 'kstar-podium-sub', kstarRankMeta(it)));
+        const pTok = kstarEl('div', 'kstar-podium-tokens');
+        pTok.appendChild(document.createTextNode('🪙 ' + it.balance + ' '));
+        pTok.appendChild(kstarTierNode(it.balance, it.tier));
+        node.appendChild(pTok);
+        const pSub = kstarEl('div', 'kstar-podium-sub', kstarRankMeta(it));
+        pSub.setAttribute('title', L('기여도: 📤 업로드 · 🔗 공유 · ❤️ 좋아요', 'Contribution: 📤 uploads · 🔗 shares · ❤️ likes'));
+        node.appendChild(pSub);
         podium.appendChild(node);
       });
       board.forEach(it => {
-        const row = kstarEl('div', 'kstar-rank-row' + (it.rank <= 3 ? ' top' : ''));
+        const row = kstarEl('div', 'kstar-rank-row' + (it.rank <= 3 ? ' top' : '') + (it.is_me ? ' me' : ''));
         row.appendChild(kstarEl('span', 'kstar-rank-no', it.rank <= 3 ? KSTAR_MEDALS[it.rank] : String(it.rank)));
-        row.appendChild(kstarEl('span', 'kstar-rank-name', it.name));
+        row.appendChild(kstarEl('span', 'kstar-rank-name', (it.name || 'Guest') + (it.is_me ? ' · ' + L('나', 'Me') : '')));
         const right = kstarEl('div', 'kstar-rank-right');
-        right.appendChild(kstarEl('span', 'kstar-rank-tokens', '🪙 ' + it.balance));
-        right.appendChild(kstarEl('span', 'kstar-rank-meta', kstarRankMeta(it)));
+        const rTok = kstarEl('span', 'kstar-rank-tokens');
+        rTok.appendChild(document.createTextNode('🪙 ' + it.balance + ' '));
+        rTok.appendChild(kstarTierNode(it.balance, it.tier));
+        right.appendChild(rTok);
+        const meta = kstarEl('span', 'kstar-rank-meta', kstarRankMeta(it));
+        meta.setAttribute('title', L('기여도: 📤 업로드 · 🔗 공유 · ❤️ 좋아요', 'Contribution: 📤 uploads · 🔗 shares · ❤️ likes'));
+        right.appendChild(meta);
         row.appendChild(right);
         rl.appendChild(row);
       });
@@ -5865,8 +5983,14 @@
     function kstarSetCopyStatus(ok) {
       kstarState.copyOk = !!ok;
       const status = $('kstarCopyStatus'); if (!status) return;
-      status.textContent = ok ? L('✅ 복사했어요! 앱에 붙여넣어 열어 보세요.', '✅ Copied! Paste it into the app to open.')
-        : L('자동 복사가 안 됐어요. 위 주소를 길게 눌러 복사해 주세요.', "Couldn't copy automatically. Press and hold the link above to copy it.");
+      const shareMode = kstarState.copyMode === 'share';
+      status.textContent = ok
+        ? (shareMode
+          ? L('✅ 복사했어요! 친구에게 붙여넣어 공유해 보세요.', '✅ Copied! Paste it to share with friends.')
+          : L('✅ 복사했어요! 앱에 붙여넣어 열어 보세요.', '✅ Copied! Paste it into the app to open.'))
+        : (shareMode
+          ? L('자동 복사가 안 됐어요. 위 링크를 길게 눌러 복사해 주세요.', "Couldn't copy automatically. Press and hold the link above to copy it.")
+          : L('자동 복사가 안 됐어요. 위 주소를 길게 눌러 복사해 주세요.', "Couldn't copy automatically. Press and hold the link above to copy it."));
       status.className = 'kstar-copy-status ' + (ok ? 'ok' : 'manual');
     }
     function kstarSelectCopyText() {
@@ -5882,12 +6006,109 @@
       } catch {}
     }
     function kstarOpenCopyModal(v) {
+      kstarState.copyMode = 'video';
       kstarState.copyOk = null;
+      const titleEl = $('kstarCopyModalTitleText');
+      if (titleEl) titleEl.textContent = L('영상 주소 복사', 'Copy video link');
+      const guideEl = $('kstarCopyGuide');
+      if (guideEl) guideEl.textContent = L('아래 주소를 길게 눌러 복사한 뒤 YouTube·틱톡 앱에 붙여넣어 열어 보세요.', 'Press and hold the link below to copy it, then paste it into the YouTube or TikTok app.');
       $('kstarCopyUrlText').textContent = v && v.url ? v.url : '';
       $('kstarCopyStatus').textContent = '';
       $('kstarCopyStatus').className = 'kstar-copy-status';
       kstarOpenModal('kstarCopyModal');
       kstarSetCopyStatus(kstarTryExecCopy(v && v.url ? v.url : ''));
+    }
+    // Share link for a K-Star video on the current origin (falls back to the Render URL).
+    function kstarShareLink(v) {
+      const id = encodeURIComponent(String(v && v.id != null ? v.id : ''));
+      try {
+        const origin = location.origin;
+        if (origin && origin !== 'null' && /^https?:/i.test(origin)) {
+          const path = (location.pathname || '/').replace(/index\.html$/i, '') || '/';
+          return origin + path + '?kstar=' + id;
+        }
+      } catch {}
+      return 'https://hangul-learner-k-culture.onrender.com/?kstar=' + id;
+    }
+    // Safe clipboard fallback sheet when both navigator.share and copy APIs are unavailable.
+    function kstarOpenShareCopyFallback(shareUrl) {
+      kstarState.copyMode = 'share';
+      kstarState.copyOk = null;
+      const titleEl = $('kstarCopyModalTitleText');
+      if (titleEl) titleEl.textContent = L('공유 링크 복사', 'Copy share link');
+      const guideEl = $('kstarCopyGuide');
+      if (guideEl) guideEl.textContent = L('아래 링크를 길게 눌러 복사한 뒤 친구에게 붙여넣어 공유해 보세요.', 'Press and hold the link below to copy it, then paste it to share with friends.');
+      $('kstarCopyUrlText').textContent = shareUrl;
+      $('kstarCopyStatus').textContent = '';
+      $('kstarCopyStatus').className = 'kstar-copy-status';
+      kstarOpenModal('kstarCopyModal');
+      kstarSetCopyStatus(kstarTryExecCopy(shareUrl));
+    }
+    function kstarShareVideo(v) {
+      if (kstarState.busy || kstarState.sharing) return;
+      if (kstarOfflineBlock()) return;
+      kstarState.sharing = true;
+      const done = () => { kstarState.sharing = false; };
+      const shareUrl = kstarShareLink(v);
+      const shareTitle = (v && v.title ? v.title : 'K-Star') + ' — ' + L('나도 K-스타', 'Be a K-Star');
+      // 1) Native share sheet when available; 2) copy link; 3) long-press copy sheet.
+      if (typeof navigator.share === 'function') {
+        let sharePromise;
+        try {
+          sharePromise = navigator.share({ title: shareTitle, text: shareTitle, url: shareUrl });
+        } catch (e) {
+          sharePromise = Promise.reject(e);
+        }
+        Promise.resolve(sharePromise)
+          .then(() => { done(); return kstarRecordShare(v); })
+          .catch(err => {
+            if (err && err.name === 'AbortError') { done(); return; } // user cancelled the share sheet
+            kstarCopyShareLink(shareUrl).then(() => { done(); return kstarRecordShare(v); });
+          });
+        return;
+      }
+      kstarCopyShareLink(shareUrl).then(() => { done(); return kstarRecordShare(v); });
+    }
+    function kstarCopyShareLink(shareUrl) {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        return navigator.clipboard.writeText(shareUrl)
+          .then(() => true)
+          .catch(() => {
+            if (kstarTryExecCopy(shareUrl)) return true;
+            kstarOpenShareCopyFallback(shareUrl);
+            return false;
+          });
+      }
+      if (kstarTryExecCopy(shareUrl)) return Promise.resolve(true);
+      kstarOpenShareCopyFallback(shareUrl);
+      return Promise.resolve(false);
+    }
+    // POST /api/kstar/share — +3 tokens once per guest, per video, per UTC day (awarded: 0 on repeat).
+    function kstarRecordShare(v) {
+      kstarState.busy = true;
+      return kstarApiPost('api/kstar/share', { video_id: v.id }).then(res => {
+        kstarState.busy = false;
+        if (res.networkError) {
+          kstarToast(L('지금은 서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.', "Can't reach the server right now. Please try again in a moment."));
+          return;
+        }
+        const d = res.data || {};
+        if (!res.ok || !d.ok) {
+          if (d.code === 'not_found') kstarToast(L('영상을 찾을 수 없어요.', 'Video not found.'));
+          else kstarToast(L('지금은 서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.', "Can't reach the server right now. Please try again in a moment."));
+          kstarLoadFeed(true);
+          return;
+        }
+        kstarApplyMe(d);
+        if (typeof d.shares === 'number') v.shares = d.shares;
+        kstarRenderAll();
+        if (Number(d.awarded) > 0) {
+          kstarToast(L('공유 완료! +3 토큰 적립!', '+3 tokens earned for sharing!'), 3200);
+        } else {
+          kstarToast(L('오늘 이미 공유한 영상이에요. (내일 또 받을 수 있어요)', 'Already claimed today for this video.'), 3200);
+        }
+        kstarLoadFeed(true);
+      });
     }
     function kstarToggleLike(v) {
       if (kstarState.busy) return;
@@ -5908,11 +6129,7 @@
         const likedSet = new Set((kstarState.me.liked_ids || []).map(Number));
         if (d.liked) likedSet.add(Number(v.id)); else likedSet.delete(Number(v.id));
         kstarState.me.liked_ids = Array.from(likedSet);
-        if (d.me) {
-          kstarState.me.balance = Number(d.me.balance) || 0;
-          kstarState.me.uploads = Number(d.me.uploads) || 0;
-          kstarState.me.likes_received = Number(d.me.likes_received) || 0;
-        }
+        kstarApplyMe(d);
         v.likes = d.likes;
         v.creator_tokens = d.creator_balance;
         kstarRenderAll();
@@ -5923,6 +6140,7 @@
     }
     function kstarRenderAll() {
       $('kstarTokenNum').textContent = String(Number(kstarState.me && kstarState.me.balance) || 0);
+      kstarRenderMeCard();
       kstarRenderCategories();
       kstarRenderFeed();
       kstarRenderRank();
@@ -6010,12 +6228,7 @@
           return;
         }
         kstarSset('hl_kstar_nickname', name);
-        if (d.me) {
-          kstarState.me.name = d.me.name || name;
-          kstarState.me.balance = Number(d.me.balance) || 0;
-          kstarState.me.uploads = Number(d.me.uploads) || 0;
-          kstarState.me.likes_received = Number(d.me.likes_received) || 0;
-        }
+        kstarApplyMe(d);
         if (d.video) {
           kstarState.videos = [d.video].concat(kstarState.videos.filter(v => v.id !== d.video.id));
         }
@@ -6079,6 +6292,27 @@
         kstarLoadFeed(true);
       }
     });
+    // Deep link: /?kstar=<video_id> opens the K-Star plaza and highlights that video.
+    function kstarHandleDeepLink() {
+      let targetId = 0;
+      try {
+        const raw = new URLSearchParams(location.search || '').get('kstar');
+        if (raw && /^\d+$/.test(raw)) targetId = Number(raw);
+      } catch {}
+      if (!targetId) return;
+      if (typeof openKstarPlaza === 'function') openKstarPlaza();
+      const tryFocus = (attempt) => {
+        const card = document.querySelector('#kstarFeedList .kstar-card[data-kstar-id="' + targetId + '"]');
+        if (card) {
+          card.classList.add('highlight');
+          try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { card.scrollIntoView(); }
+          setTimeout(() => card.classList.remove('highlight'), 2600);
+          return;
+        }
+        if (attempt < 10) setTimeout(() => tryFocus(attempt + 1), 350);
+      };
+      setTimeout(() => tryFocus(0), 450);
+    }
     kstarRenderAll();
 
     function renderKimguBanner() {
@@ -7113,6 +7347,7 @@
   applyStaticI18n();
   rerenderAllTexts();
   if (!isBaseLang()) setAppLanguage(appLang);
+  kstarHandleDeepLink();
 })();
 </script>
 </body>

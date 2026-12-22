@@ -47,7 +47,7 @@ The interface switches between **30 languages** (English is the built-in English
 | **K-Places** | **63** + **7 panoramas** | Royal palaces at night (9), **FREE light shows & hot spots** (9 — Starfield Library COEX, DDP Seoul Light, Cheonggyecheon lantern festival, Gwangjang Market, Ikseon-dong, National Museum of Korea and more), **folk, theme & classics** (9 — Korean Folk Village, Everland, Lotte World, Cheomseongdae, Haeinsa, Mungyeong Saejae, Dae Jang Geum Park, Cheonjiyeon Waterfall, Dongpirang Mural Village), Andong · UNESCO heritage (9), Seoul (9), Busan · Gyeongju (6), nationwide coast & nature (12). Also 8 viral 4K/8K videos and official tourism channels. A **7-card 4-season & Seoul night panorama showcase** (`kplace_sky_panoramas.jpg`) adds Lotte World Tower Seoul Sky (123F) night view, Namsan Seoul Tower night view, Korean winter snowfields, Hangang river-cruise drone night view, Yeouido Spring Flower Festival cherry blossoms (2026: Apr 3–7), Hangang Drone Light Show (2026: Apr 10–Jun 5 · Sep 12–Oct 31) and the Hangang lawn picnic (ramyeon & chicken delivery). |
 | **Korea Experiences** | **6** | Same-day medical care, express glasses, skin/aesthetic care, hair salon service, makeup & personal color, and **Hangang ramyeon & park delivery-zone picnic** — each with tips and useful Korean phrases. |
 | **Korea on the World Stage** | **15 fields · 50 videos** | `✨ 세계 속 한국 (15)` / `Korea on the World Stage (15)` (renamed from “World-Class Korea”): where Korea shines on the world stage, grouped into 3 parts (great history / sports champions / global K-culture: martial arts · dance · esports), with English captions on every video link. |
-| **⭐ Be a K-Star!** | **6 categories** | `⭐ 나도 K-스타 (6)` / `⭐ Be a K-Star! (6)` creator-video plaza: 6 categories (K-pop Dance · Be a Model · Cool Gadgets · Korean Food · Talent Show · About Korea) with 6 verified official seed videos, posting (+10 tokens), likes (+2 tokens to the creator), reporting (auto-hidden after 3 reports) and a token ranking. `kstar.db` is created automatically in `$DATA_DIR` on first request — no user data is shipped in the repository. On the independent web version every card has an **in-page YouTube embed player** (`youtube-nocookie.com/embed/<11-char id>?autoplay=1`), a direct **`↗ 원본에서 보기` / View original** link to the creator's YouTube or TikTok video, a **`원본 채널 연결`** credit label, and the upload form shows an **official YouTube/TikTok oEmbed preview** (`GET /api/kstar/meta`) that auto-fills empty title/nickname fields. |
+| **⭐ Be a K-Star!** | **6 categories** | `⭐ 나도 K-스타 (6)` / `⭐ Be a K-Star! (6)` creator-video plaza: 6 categories (K-pop Dance · Be a Model · Cool Gadgets · Korean Food · Talent Show · About Korea) with 6 verified official seed videos, posting (+10 tokens), **sharing (+3 tokens per video, once per guest per day via `POST /api/kstar/share`)**, likes (+2 tokens to the creator), reporting (auto-hidden after 3 reports) and a token ranking. Every leaderboard row and the “My contribution” card show the **contribution breakdown** (`📤 uploads (+10) · 🔗 shares (+3) · ❤️ likes (+2)`) with tier badges (`👑` 100+ · `🥇` 50+ · `🥈` 20+ · `🥉`). `kstar.db` is created automatically in `$DATA_DIR` on first request — no user data is shipped in the repository. On the independent web version every card has a **`🔗 Share +3` button** (native share sheet / clipboard / long-press copy sheet), an **in-page YouTube embed player** (`youtube-nocookie.com/embed/<11-char id>?autoplay=1`), a direct **`↗ 원본에서 보기` / View original** link to the creator's YouTube or TikTok video, a **`원본 채널 연결`** credit label, and the upload form shows an **official YouTube/TikTok oEmbed preview** (`GET /api/kstar/meta`) that auto-fills empty title/nickname fields. Shared links (`/?kstar=<video_id>`) open the K-Star plaza and highlight that video. |
 
 Every photo in the app — the 7 panoramas, K-Places 63, K-Food 118, K-Beauty 36 and community posts — opens in a **tap-to-zoom lightbox** (`#photoZoomOverlay`: 1×–4× zoom, pinch / double-tap zoom and drag to pan).
 
@@ -83,6 +83,7 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60
 The public web release adds capabilities the Pickle mini-app sandbox blocks:
 
 - **⭐ 나도 K-스타 in-page YouTube player** — the `▶ 바로 보기` button on a YouTube card opens a modal that loads `https://www.youtube-nocookie.com/embed/<11-char id>?autoplay=1` (the 11-character id is parsed and validated in the browser; only https youtube.com / youtu.be / shorts links are accepted). Inside the player modal there is a **`↗ 유튜브 원본에서 보기`** button in case the creator disabled embedding.
+- **Share +3 tokens & contribution breakdown** — every K-Star card has a `🔗 Share +3` button. Mobile browsers open the native share sheet (`navigator.share`); elsewhere the `/?kstar=<video_id>` link is copied (clipboard API → `execCommand` → long-press copy sheet). `POST /api/kstar/share` awards +3 tokens the first time a guest shares a video on that UTC day (`already_shared_today: true`, `awarded: 0` on repeats), and every leaderboard row + the “My contribution” card show `📤 uploads (+10) · 🔗 shares (+3) · ❤️ likes (+2)` with tier badges.
 - **Original-creator links (no re-hosting)** — every card shows `원본 채널 연결` and a direct `↗ 원본에서 보기` button (`<a href target="_blank" rel="noopener">`) to the original YouTube or TikTok video, so views and credit stay with the creator. Videos are never copied or re-uploaded.
 - **Official YouTube/TikTok oEmbed auto-preview** — pasting a valid link into the upload form calls `GET /api/kstar/meta?url=…`. The server first validates the URL host with the same allow-list as submission, then calls only `https://www.youtube.com/oembed` (with `format=json`) or `https://www.tiktok.com/oembed` with a 4-second timeout and no redirects. It prefills empty **Title** / **Nickname** fields and shows `원본 연결: {author_name} · {provider}`. If oEmbed is unavailable it returns `{ "ok": false }` and the form still works.
 - **Direct YouTube search links for K-Pop** — every curated pick and every iTunes search result has a clickable `▶ YouTube에서 찾기 ↗` link, and typing in the search box shows a `▶ YouTube에서 '…' 검색 ↗` link (the Pickle mini-app caps static links at 100; the independent web has no such limit).
@@ -139,7 +140,7 @@ On the Pickle **view-only link** (`pickle.com/m/...`) the backend does not run, 
 - `GET /api/num_labels` — 30-language number labels
 - `GET /api/kpop_search` — up to 200 released tracks per artist
 - `GET/POST/DELETE /api/culture_posts` — community K-Food / K-Beauty posts (SQLite)
-- `GET /api/kstar/feed`, `POST /api/kstar/submit`, `/api/kstar/like`, `/api/kstar/report`, `GET /api/kstar/meta` — ⭐ 나도 K-스타 creator-video plaza (SQLite `kstar.db`, created on boot with 6 official seed videos) and the official YouTube/TikTok oEmbed preview
+- `GET /api/kstar/feed`, `POST /api/kstar/submit`, `/api/kstar/like`, `/api/kstar/share`, `/api/kstar/report`, `GET /api/kstar/meta` — ⭐ 나도 K-스타 creator-video plaza (SQLite `kstar.db`, created on boot with 6 official seed videos) and the official YouTube/TikTok oEmbed preview. `kstar_shares` (video_id, guest_id, share_day, created_at) awards +3 tokens once per guest, per video, per UTC day; `/api/kstar/feed` rows and `me` include `uploads_count`, `shares_count`, `likes_received`, `tokens` and `tier`.
 
 Hosting the full Flask app (for example on Render.com — see the 1-click Blueprint above, or a small server/PaaS) gives every feature, plus the independent-web extras (in-page YouTube embed player, direct original-channel links, K-Pop YouTube search links and per-visitor guest identity). Remember to set `DATA_DIR` to a writable folder and keep it out of the repository.
 
@@ -147,7 +148,7 @@ Hosting the full Flask app (for example on Render.com — see the 1-click Bluepr
 
 ```
 .
-├── app.py                   # Flask app: JSON API (15 API paths incl. /api/kstar/*) + safe static routes for index.html & the 9 JPGs
+├── app.py                   # Flask app: JSON API (16 API paths incl. /api/kstar/*) + safe static routes for index.html & the 9 JPGs
 ├── index.html               # Single-file front end (HTML + CSS + JS, 9 tabs, 30 languages)
 ├── serve.py                 # Local dev launcher (python serve.py → http://127.0.0.1:5000)
 ├── requirements.txt         # flask>=3.0 · requests>=2.31 · gunicorn>=22.0
@@ -219,7 +220,7 @@ There are **9 JPG sprites** in total: `kfood_pack_1–4.jpg`, `kbeauty_all.jpg`,
 | **K-명소** | **63** + **파노라마 7** | 고궁 야간 개장(9), **무료 불빛쇼·핫플**(9 — 코엑스 별마당 도서관, DDP 서울라이트, 청계천 서울빛초롱, 광장시장, 익선동, 국립중앙박물관 등), **민속·테마·명소**(9 — 용인 한국민속촌, 에버랜드, 롯데월드, 첨성대, 해인사, 문경새재, 대장금파크, 천지연폭포, 동피랑 벽화마을), 안동·유네스코 유산(9), 서울(9), 부산·경주(6), 전국 바다·자연(12) — 고궁 야간 투어, 무료 불빛쇼, 안동 유네스코 유산, 해동용궁사와 바다 명소 포함. 인기 4K·8K 영상 8편과 공식 관광 채널 안내도 포함. 여기에 **한국 사계절·서울 대표 파노라마 7장**(`kplace_sky_panoramas.jpg`)을 더했습니다: 롯데월드타워 서울스카이(123층) 야간, 남산서울타워 야간, 한국의 겨울 설원, 한강 유람선 드론 야경, 여의도 봄꽃축제 벚꽃(2026 4/3~4/7), 한강 드론 라이트 쇼(2026 4/10~6/5 · 9/12~10/31), 한강 잔디밭 라면·치킨 배달 피크닉. |
 | **한국 체험** | **6** | 당일 병원·의료, 초고속 안경, 피부·성형, 미용실 서비스, 화장·퍼스널 컬러, **한강 라면·잔디밭 배달 피크닉** — 팁과 바로 쓰는 한국어 표현. |
 | **세계 속 한국** | **15대 분야 · 영상 50편** | `✨ 세계 속 한국 (15)` / `Korea on the World Stage (15)`(‘세계 1위 한국’에서 이름을 바꿈): 세계 무대에서 빛나는 한국의 15개 분야, 역사·스포츠·K-무예/댄스/e스포츠 3부작으로 묶은 영상 50편(모든 링크에 영어 한 줄 설명). |
-| **⭐ 나도 K-스타** | **6개 카테고리** | `⭐ 나도 K-스타 (6)` 창작 영상 광장: K-팝 춤·나도 모델·신기한 제품·한국 요리·장기자랑·한국 소개 6개 카테고리와 공식 검증 시드 영상 6편, 영상 등록(+10 토큰), 좋아요(+2 토큰), 신고(3회 시 자동 숨김), 토큰 랭킹. `kstar.db`는 첫 요청 때 `$DATA_DIR`에 자동 생성되며 저장소에는 이용자 데이터가 전혀 없습니다. 독립 웹 버전에서는 카드마다 **유튜브 인페이지 임베드 플레이어**(`youtube-nocookie.com/embed/<11자 id>?autoplay=1`), 원본 영상으로 바로 가는 **`↗ 원본에서 보기` 링크**, **`원본 채널 연결`** 표시가 붙고, 등록 폼에는 **공식 YouTube·TikTok oEmbed 미리보기**(`GET /api/kstar/meta`)가 제목·닉네임 빈칸을 자동으로 채워 줍니다. |
+| **⭐ 나도 K-스타** | **6개 카테고리** | `⭐ 나도 K-스타 (6)` 창작 영상 광장: K-팝 춤·나도 모델·신기한 제품·한국 요리·장기자랑·한국 소개 6개 카테고리와 공식 검증 시드 영상 6편, 영상 등록(+10 토큰), **공유(+3 토큰, 방문자별·영상별 하루 1회, `POST /api/kstar/share`)**, 좋아요(+2 토큰), 신고(3회 시 자동 숨김), 토큰 랭킹. 랭킹 행과 ‘내 기여도’ 카드에 **기여도 내역**(`📤 업로드 (+10) · 🔗 공유 (+3) · ❤️ 좋아요 (+2)`)과 티어 배지(`👑` 100+ · `🥇` 50+ · `🥈` 20+ · `🥉`)를 표시합니다. `kstar.db`는 첫 요청 때 `$DATA_DIR`에 자동 생성되며 저장소에는 이용자 데이터가 전혀 없습니다. 독립 웹 버전에서는 카드마다 **`🔗 공유 +3` 버튼**(네이티브 공유 시트 / 클립보드 / 길게 눌러 복사 시트), **유튜브 인페이지 임베드 플레이어**(`youtube-nocookie.com/embed/<11자 id>?autoplay=1`), 원본 영상으로 바로 가는 **`↗ 원본에서 보기` 링크**, **`원본 채널 연결`** 표시가 붙고, 등록 폼에는 **공식 YouTube·TikTok oEmbed 미리보기**(`GET /api/kstar/meta`)가 제목·닉네임 빈칸을 자동으로 채워 줍니다. 공유 링크(`/?kstar=<영상 id>`)로 열면 K-스타 광장이 열리고 해당 영상이 강조 표시됩니다. |
 
 앱의 모든 사진(파노라마 7장, K-명소 63, K-푸드 118, K-뷰티 36, 커뮤니티 글 사진)은 눌러서 크게 보는 **사진 확대 라이트박스**(`#photoZoomOverlay`: 1×~4× 확대, 핀치·두 번 탭 확대, 끌어서 이동)로 열립니다.
 
@@ -253,6 +254,7 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60
 피클 미니앱 제약(100개 정적 링크 한도, JS로 만든 `<a href>` 차단, 외부 임베드 제한)을 넘어서는 기능입니다:
 
 - **⭐ 나도 K-스타 유튜브 인페이지 플레이어** — YouTube 카드의 `▶ 바로 보기` 버튼을 누르면 모달이 열리고 `https://www.youtube-nocookie.com/embed/<11자 id>?autoplay=1`이 재생됩니다(11자 id는 브라우저에서 형식 검증, https youtube.com·youtu.be·shorts 주소만 허용). 크리에이터가 임베드를 막아 둔 경우를 위해 플레이어 아래에 **`↗ 유튜브 원본에서 보기`** 버튼이 있습니다.
+- **공유 +3 토큰·기여도 내역** — 모든 K-Star 카드에 `🔗 공유 +3` 버튼이 있습니다. 모바일에서는 네이티브 공유 시트(`navigator.share`), 그 밖에는 `/?kstar=<영상 id>` 링크를 복사(클립보드 API → `execCommand` → 길게 눌러 복사 시트)합니다. `POST /api/kstar/share`는 같은 방문자가 같은 영상을 UTC 기준 하루에 처음 공유할 때 +3 토큰을 주고, 다시 누르면 `already_shared_today: true`, `awarded: 0`으로 친절하게 응답합니다. 랭킹 행과 ‘내 기여도’ 카드에는 `📤 업로드 (+10) · 🔗 공유 (+3) · ❤️ 좋아요 (+2)` 내역과 티어 배지가 표시됩니다.
 - **원본 크리에이터 연결(재업로드 없음)** — 모든 카드에 `원본 채널 연결` 표시와 **`↗ 원본에서 보기`** 버튼(`<a href target="_blank" rel="noopener">`)이 있어 원본 YouTube·TikTok 영상으로 바로 연결됩니다. 영상은 복사·재업로드 없이 원본 주소로만 열리므로 조회수와 크레디트가 원본 크리에이터에게 돌아갑니다.
 - **공식 YouTube·TikTok oEmbed 자동 미리보기** — 등록 폼에 유효한 주소를 붙여넣으면 `GET /api/kstar/meta?url=…`이 호출됩니다. 서버는 등록과 같은 허용 호스트 검증을 먼저 통과시킨 뒤에만 공식 `https://www.youtube.com/oembed`(`format=json`) 또는 `https://www.tiktok.com/oembed`를 4초 타임아웃·리다이렉트 금지로 호출합니다. 응답이 오면 빈 **제목**·**닉네임** 칸을 자동으로 채우고 `원본 연결: {author_name} · {provider}`를 표시합니다. oEmbed를 쓸 수 없으면 `{ "ok": false }`로 조용히 돌아오고 등록은 그대로 됩니다.
 - **K-팝 YouTube 직접 검색 링크** — 추천곡 카드와 iTunes 검색 결과마다 `▶ YouTube에서 찾기 ↗` 링크가 생기고, 검색창에 글자를 치면 `▶ YouTube에서 '…' 검색 ↗` 버튼이 나타납니다(피클 앱은 정적 링크 100개 한도가 있지만 독립 웹은 제한이 없습니다).
@@ -309,7 +311,7 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60
 - `GET /api/num_labels` — 30개국 숫자 라벨
 - `GET /api/kpop_search` — 가수별 발매곡 최대 200곡 검색
 - `GET/POST/DELETE /api/culture_posts` — K-푸드·K-뷰티 이용자 글(SQLite)
-- `GET /api/kstar/feed`, `POST /api/kstar/submit`, `/api/kstar/like`, `/api/kstar/report`, `GET /api/kstar/meta` — ⭐ 나도 K-스타 창작 영상 광장(SQLite `kstar.db`, 부팅 때 공식 시드 영상 6편 자동 생성)과 공식 YouTube·TikTok oEmbed 미리보기
+- `GET /api/kstar/feed`, `POST /api/kstar/submit`, `/api/kstar/like`, `/api/kstar/share`, `/api/kstar/report`, `GET /api/kstar/meta` — ⭐ 나도 K-스타 창작 영상 광장(SQLite `kstar.db`, 부팅 때 공식 시드 영상 6편 자동 생성)과 공식 YouTube·TikTok oEmbed 미리보기. `kstar_shares`(video_id, guest_id, share_day, created_at)로 방문자별·영상별·UTC 하루 1회 +3 토큰을 적립하고, `/api/kstar/feed`의 랭킹 행과 `me`에는 `uploads_count`·`shares_count`·`likes_received`·`tokens`·`tier`가 들어갑니다.
 
 전체 Flask 앱을 호스팅하면(위의 Render.com 1-클릭 Blueprint, 또는 작은 서버·PaaS) 모든 기능이 살아나고, 독립 웹 추가 기능(유튜브 인페이지 임베드 플레이어, 원본 채널 직행 링크, K-팝 YouTube 검색 링크, 방문자별 게스트 ID)까지 쓸 수 있습니다. `DATA_DIR`은 쓰기 가능한 폴더로 지정하고 저장소에는 넣지 마세요.
 
@@ -317,7 +319,7 @@ gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60
 
 ```
 .
-├── app.py                   # Flask 앱: JSON API(API 경로 15개, /api/kstar/* 포함) + index.html·JPG 9장 안전 정적 라우트
+├── app.py                   # Flask 앱: JSON API(API 경로 16개, /api/kstar/* 포함) + index.html·JPG 9장 안전 정적 라우트
 ├── index.html               # 단일 파일 프런트 (HTML+CSS+JS, 탭 9개, 30개국 언어)
 ├── serve.py                 # 로컬 개발 실행기 (python serve.py → http://127.0.0.1:5000)
 ├── requirements.txt         # flask>=3.0 · requests>=2.31 · gunicorn>=22.0

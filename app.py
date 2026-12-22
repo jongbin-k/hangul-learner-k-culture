@@ -2926,6 +2926,7 @@ def translate_batch():
 
 KSTAR_TOKENS_PER_UPLOAD = 10
 KSTAR_TOKENS_PER_LIKE = 2
+KSTAR_TOKENS_PER_SHARE = 3
 KSTAR_HIDE_REPORT_THRESHOLD = 3
 
 KSTAR_CATEGORIES = [
@@ -3043,6 +3044,15 @@ CREATE TABLE IF NOT EXISTS kstar_reports (
     created_at TEXT,
     UNIQUE (video_id, user_id)
 );
+-- Safe migration: CREATE TABLE IF NOT EXISTS adds kstar_shares to existing DBs.
+-- One +3 share reward per guest, per video, per UTC day.
+CREATE TABLE IF NOT EXISTS kstar_shares (
+    video_id INTEGER,
+    guest_id TEXT,
+    share_day TEXT,
+    created_at TEXT,
+    PRIMARY KEY (video_id, guest_id, share_day)
+);
 """
 
 # Persistent PostgreSQL schema (used when DATABASE_URL is set).
@@ -3080,6 +3090,15 @@ CREATE TABLE IF NOT EXISTS kstar_reports (
     reason TEXT,
     created_at TEXT,
     UNIQUE (video_id, user_id)
+);
+-- Safe migration: CREATE TABLE IF NOT EXISTS adds kstar_shares to existing DBs.
+-- One +3 share reward per guest, per video, per UTC day.
+CREATE TABLE IF NOT EXISTS kstar_shares (
+    video_id INTEGER,
+    guest_id TEXT,
+    share_day TEXT,
+    created_at TEXT,
+    PRIMARY KEY (video_id, guest_id, share_day)
 );
 """
 
@@ -3177,6 +3196,23 @@ def _kstar_connect():
 
 def _kstar_now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _kstar_share_day():
+    """UTC calendar day (YYYY-MM-DD) for the once-per-day share reward."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _kstar_tier(tokens):
+    """Contribution tier badge from total tokens (same scale as the UI)."""
+    tokens = int(tokens or 0)
+    if tokens >= 100:
+        return "👑"
+    if tokens >= 50:
+        return "🥇"
+    if tokens >= 20:
+        return "🥈"
+    return "🥉"
 
 
 def _kstar_init_db(conn):
@@ -3292,7 +3328,38 @@ def _kstar_normalize_video_url(raw):
     return "https://" + host + "/" + path, "tiktok"
 
 
-def _kstar_me_payload(conn, uid):
+def _kstar_breakdown_maps(conn):
+    """Real activity counts used for the visible contribution breakdown.
+
+    Returns (uploads_map, shares_map, likes_map), each keyed by user/guest id:
+    - uploads: kstar_videos grouped by creator_id (+10 tokens each)
+    - shares:  kstar_shares grouped by guest_id  (+3 tokens each)
+    - likes:   kstar_likes joined to kstar_videos.creator_id (+2 tokens each)
+    All three queries are plain SQL that runs unchanged on SQLite and PostgreSQL.
+    """
+    uploads_map = {
+        r["uid"]: int(r["cnt"] or 0)
+        for r in conn.execute(
+            "SELECT creator_id AS uid, COUNT(*) AS cnt FROM kstar_videos GROUP BY creator_id"
+        ).fetchall()
+    }
+    shares_map = {
+        r["uid"]: int(r["cnt"] or 0)
+        for r in conn.execute(
+            "SELECT guest_id AS uid, COUNT(*) AS cnt FROM kstar_shares GROUP BY guest_id"
+        ).fetchall()
+    }
+    likes_map = {
+        r["uid"]: int(r["cnt"] or 0)
+        for r in conn.execute(
+            "SELECT v.creator_id AS uid, COUNT(*) AS cnt FROM kstar_likes l "
+            "JOIN kstar_videos v ON v.id = l.video_id GROUP BY v.creator_id"
+        ).fetchall()
+    }
+    return uploads_map, shares_map, likes_map
+
+
+def _kstar_me_payload(conn, uid, maps=None):
     row = conn.execute(
         "SELECT name, balance, uploads, likes_received FROM kstar_tokens WHERE user_id = ?", (uid,)
     ).fetchone()
@@ -3302,16 +3369,25 @@ def _kstar_me_payload(conn, uid):
             "SELECT video_id FROM kstar_likes WHERE user_id = ? ORDER BY video_id ASC", (uid,)
         ).fetchall()
     ]
+    uploads_map, shares_map, likes_map = maps if maps is not None else _kstar_breakdown_maps(conn)
+    balance = int(row["balance"]) if row else 0
+    uploads_count = uploads_map.get(uid, int(row["uploads"] or 0) if row else 0)
+    shares_count = shares_map.get(uid, 0)
+    likes_received = likes_map.get(uid, int(row["likes_received"] or 0) if row else 0)
     return {
         "name": (row["name"] if row and row["name"] else ""),
-        "balance": int(row["balance"]) if row else 0,
-        "uploads": int(row["uploads"]) if row else 0,
-        "likes_received": int(row["likes_received"]) if row else 0,
+        "balance": balance,
+        "tokens": balance,
+        "uploads": uploads_count,
+        "uploads_count": uploads_count,
+        "shares_count": shares_count,
+        "likes_received": likes_received,
+        "tier": _kstar_tier(balance),
         "liked_ids": liked,
     }
 
 
-def _kstar_video_payload(row, token_map=None):
+def _kstar_video_payload(row, token_map=None, share_map=None):
     creator_tokens = 0
     token_row = (token_map or {}).get(row["creator_id"])
     if token_row is not None:
@@ -3327,6 +3403,7 @@ def _kstar_video_payload(row, token_map=None):
         "creator_label": _kstar_mask_id(row["creator_id"]),
         "creator_tokens": creator_tokens,
         "likes": int(row["likes"] or 0),
+        "shares": int((share_map or {}).get(int(row["id"]), 0)),
         "created_at": row["created_at"],
     }
 
@@ -3342,11 +3419,18 @@ def kstar_feed():
         ).fetchall()
         token_map = {r["user_id"]: r for r in token_rows}
 
+        uploads_map, shares_map, likes_map = _kstar_breakdown_maps(conn)
+        share_map = {
+            int(r["video_id"]): int(r["cnt"] or 0)
+            for r in conn.execute(
+                "SELECT video_id, COUNT(*) AS cnt FROM kstar_shares GROUP BY video_id"
+            ).fetchall()
+        }
         video_rows = conn.execute(
             'SELECT id, url, platform, category, title, "desc", creator_name, creator_id, likes, created_at '
             "FROM kstar_videos WHERE hidden = 0 ORDER BY id DESC"
         ).fetchall()
-        videos = [_kstar_video_payload(r, token_map) for r in video_rows]
+        videos = [_kstar_video_payload(r, token_map, share_map) for r in video_rows]
 
         board_rows = conn.execute(
             "SELECT user_id, name, balance, uploads, likes_received FROM kstar_tokens "
@@ -3354,14 +3438,24 @@ def kstar_feed():
         ).fetchall()
         leaderboard = []
         for i, r in enumerate(board_rows):
+            user_id = r["user_id"]
+            balance = int(r["balance"] or 0)
+            uploads_count = uploads_map.get(user_id, int(r["uploads"] or 0))
+            shares_count = shares_map.get(user_id, 0)
+            likes_received = likes_map.get(user_id, int(r["likes_received"] or 0))
             leaderboard.append(
                 {
                     "rank": i + 1,
                     "name": r["name"] or "Guest",
-                    "label": _kstar_mask_id(r["user_id"]),
-                    "balance": int(r["balance"] or 0),
-                    "uploads": int(r["uploads"] or 0),
-                    "likes_received": int(r["likes_received"] or 0),
+                    "label": _kstar_mask_id(user_id),
+                    "balance": balance,
+                    "tokens": balance,
+                    "uploads": uploads_count,
+                    "uploads_count": uploads_count,
+                    "shares_count": shares_count,
+                    "likes_received": likes_received,
+                    "tier": _kstar_tier(balance),
+                    "is_me": user_id == uid,
                 }
             )
 
@@ -3377,7 +3471,7 @@ def kstar_feed():
             videos=videos,
             leaderboard=leaderboard,
             stats=stats,
-            me=_kstar_me_payload(conn, uid),
+            me=_kstar_me_payload(conn, uid, (uploads_map, shares_map, likes_map)),
         )
     finally:
         conn.close()
@@ -3532,6 +3626,112 @@ def kstar_like():
             creator_balance=creator_balance,
             awarded=(KSTAR_TOKENS_PER_LIKE if liked else -KSTAR_TOKENS_PER_LIKE),
             me=_kstar_me_payload(conn, uid),
+        )
+    finally:
+        conn.close()
+
+
+@app.post("/api/kstar/share")
+def kstar_share():
+    """Award +3 tokens to the sharer: once per guest, per video, per UTC day."""
+    uid = _kstar_get_uid()
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        body = {}
+    raw_id = body.get("video_id")
+    if isinstance(raw_id, bool):
+        return jsonify(ok=False, code="invalid_video", error="영상 번호가 올바르지 않아요."), 400
+    try:
+        video_id = int(raw_id)
+    except Exception:
+        return jsonify(ok=False, code="invalid_video", error="영상 번호가 올바르지 않아요."), 400
+
+    share_day = _kstar_share_day()
+    created_at = _kstar_now_iso()
+
+    conn = _kstar_connect()
+    try:
+        _kstar_init_db(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            v = conn.execute(
+                "SELECT id, hidden FROM kstar_videos WHERE id = ?", (video_id,)
+            ).fetchone()
+            if v is None or int(v["hidden"] or 0) == 1:
+                conn.execute("ROLLBACK")
+                return jsonify(ok=False, code="not_found", error="영상을 찾을 수 없어요."), 404
+
+            dup = conn.execute(
+                "SELECT 1 FROM kstar_shares WHERE video_id = ? AND guest_id = ? AND share_day = ?",
+                (video_id, uid, share_day),
+            ).fetchone()
+            if dup is not None:
+                conn.execute("ROLLBACK")
+                me = _kstar_me_payload(conn, uid)
+                shares = conn.execute(
+                    "SELECT COUNT(*) AS cnt FROM kstar_shares WHERE video_id = ?", (video_id,)
+                ).fetchone()["cnt"]
+                return jsonify(
+                    ok=True,
+                    video_id=video_id,
+                    awarded=0,
+                    already_shared_today=True,
+                    shares=int(shares or 0),
+                    share_day=share_day,
+                    balance=me["balance"],
+                    me=me,
+                )
+
+            conn.execute(
+                "INSERT INTO kstar_shares (video_id, guest_id, share_day, created_at) VALUES (?, ?, ?, ?)",
+                (video_id, uid, share_day, created_at),
+            )
+            conn.execute(
+                "INSERT INTO kstar_tokens (user_id, name, balance, uploads, likes_received) VALUES (?, '', ?, 0, 0) "
+                "ON CONFLICT(user_id) DO UPDATE SET balance = kstar_tokens.balance + excluded.balance",
+                (uid, KSTAR_TOKENS_PER_SHARE),
+            )
+            conn.execute("COMMIT")
+        except _KSTAR_INTEGRITY_ERRORS:
+            conn.execute("ROLLBACK")
+            # Concurrent duplicate share of the same video/day: friendly no-reward response.
+            existing = conn.execute(
+                "SELECT 1 FROM kstar_shares WHERE video_id = ? AND guest_id = ? AND share_day = ?",
+                (video_id, uid, share_day),
+            ).fetchone()
+            if existing is not None:
+                me = _kstar_me_payload(conn, uid)
+                shares = conn.execute(
+                    "SELECT COUNT(*) AS cnt FROM kstar_shares WHERE video_id = ?", (video_id,)
+                ).fetchone()["cnt"]
+                return jsonify(
+                    ok=True,
+                    video_id=video_id,
+                    awarded=0,
+                    already_shared_today=True,
+                    shares=int(shares or 0),
+                    share_day=share_day,
+                    balance=me["balance"],
+                    me=me,
+                )
+            return jsonify(ok=False, code="share_failed", error="공유 보상을 적립하지 못했어요."), 400
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+
+        shares = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM kstar_shares WHERE video_id = ?", (video_id,)
+        ).fetchone()["cnt"]
+        me = _kstar_me_payload(conn, uid)
+        return jsonify(
+            ok=True,
+            video_id=video_id,
+            awarded=KSTAR_TOKENS_PER_SHARE,
+            already_shared_today=False,
+            shares=int(shares or 0),
+            share_day=share_day,
+            balance=me["balance"],
+            me=me,
         )
     finally:
         conn.close()
