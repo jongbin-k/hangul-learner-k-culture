@@ -2073,7 +2073,7 @@
   if (!LANG_LIST.some(x => x[0] === appLang)) appLang = 'en';
   let cultureLang = appLang;
   const cultureTrCache = {};
-  const CULTURE_HOOKS = { apply: null, collect: null, translateActive: null };
+  const CULTURE_HOOKS = { apply: null, collect: null, translateActive: null, deepLink: null };
 
   function isBaseLang() { return appLang === 'ko' || appLang === 'en'; }
   function ttsLangCode(lang) {
@@ -6313,6 +6313,7 @@
       };
       setTimeout(() => tryFocus(0), 450);
     }
+    CULTURE_HOOKS.deepLink = kstarHandleDeepLink;
     kstarRenderAll();
 
     function renderKimguBanner() {
@@ -7347,7 +7348,7 @@
   applyStaticI18n();
   rerenderAllTexts();
   if (!isBaseLang()) setAppLanguage(appLang);
-  kstarHandleDeepLink();
+  if (typeof CULTURE_HOOKS.deepLink === 'function') { try { CULTURE_HOOKS.deepLink(); } catch {} }
 })();
 </script>
 </body>
