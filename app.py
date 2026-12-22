@@ -2,11 +2,13 @@ import base64
 import bz2
 import concurrent.futures
 import hashlib
+import html
 import json
 import os
 import re
 import socket
 import sqlite3
+import threading
 import time
 import requests
 import urllib3.util.connection as urllib3_cn
@@ -1826,17 +1828,109 @@ _FALLBACK_ALPHA = {
 }
 
 
-def _translate_any(text, sl="en", tl="ko"):
+# ---------------------------------------------------------------------------
+# Translation chain (no API keys).
+#
+# Root cause of the 2026-12-22 bug: Google rate-limits shared cloud egress IPs
+# (Render runs on AWS Oregon), so translate_a/single?client=gtx and
+# clients5?client=dict-chrome-ex answer HTTP 429. _translate_any() then returned
+# {"text": ""}, _gtranslate() fell back to the ORIGINAL text (`out or text`) and
+# translate_batch() wrote that Korean string into _TR_CACHE as if it were a
+# translation — poisoning the cache for the life of the worker.
+#
+# Chain now: Google browser-widget variants (client=at still works when gtx is
+# throttled; it also comes back after a short cooldown) -> Bing translator web
+# widget (Microsoft, keyless short-lived token) -> MyMemory (free, keyless).
+# Anything empty or still in the source script for a non-Korean target is
+# treated as a failure and is NEVER cached.
+# ---------------------------------------------------------------------------
+
+_HANGUL_RE = re.compile(r"[가-힣]")
+
+_TARGET_SCRIPT = {
+    "ko": r"[가-힣]",
+    "ja": r"[\u3040-\u30ff\u4e00-\u9fff]",
+    "zh-cn": r"[\u4e00-\u9fff]",
+    "zh-tw": r"[\u4e00-\u9fff]",
+    "th": r"[\u0e00-\u0e7f]",
+    "ar": r"[\u0600-\u06ff]",
+    "fa": r"[\u0600-\u06ff]",
+    "ur": r"[\u0600-\u06ff]",
+    "hi": r"[\u0900-\u097f]",
+    "ne": r"[\u0900-\u097f]",
+    "bn": r"[\u0980-\u09ff]",
+    "my": r"[\u1000-\u109f]",
+    "km": r"[\u1780-\u17ff]",
+    "ru": r"[\u0400-\u04ff]",
+    "uk": r"[\u0400-\u04ff]",
+    "mn": r"[\u0400-\u04ff]",
+}
+
+
+def _norm_lang(code):
+    return (code or "").strip().lower().replace("_", "-")
+
+
+def _same_lang(a, b):
+    a, b = _norm_lang(a), _norm_lang(b)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    # "zh" vs "zh-cn" is the same language; Simplified vs Traditional is not.
+    return a.split("-")[0] == b.split("-")[0] and ("-" not in a or "-" not in b)
+
+
+def _looks_translated(src, out, tl):
+    """True only when *out* is plausibly a real translation of *src* into *tl*."""
+    src_s = (src or "").strip()
+    out_s = (out or "").strip()
+    if not out_s:
+        return False
+    tl_n = _norm_lang(tl)
+    if out_s == src_s:
+        # Untouched Korean for a non-Korean target = provider failure, not a result.
+        if tl_n != "ko" and _HANGUL_RE.search(src_s):
+            return False
+        # Otherwise identical is fine: numbers, symbols, proper nouns, codes.
+        return True
+    # Korean must not leak into a non-Korean translation.
+    if tl_n != "ko" and _HANGUL_RE.search(out_s):
+        return False
+    # Distinctive target scripts guard against wrong-language matches
+    # (e.g. MyMemory memory hits coming back in English for a Hindi target).
+    req = _TARGET_SCRIPT.get(tl_n)
+    if req and not re.search(req, out_s):
+        return False
+    return True
+
+
+_GOOGLE_PACE_LOCK = threading.Lock()
+_GOOGLE_LAST = [0.0]
+_GOOGLE_MIN_INTERVAL = 0.05
+
+
+def _google_pace():
+    with _GOOGLE_PACE_LOCK:
+        wait = _GOOGLE_MIN_INTERVAL - (time.time() - _GOOGLE_LAST[0])
+        if wait > 0:
+            time.sleep(wait)
+        _GOOGLE_LAST[0] = time.time()
+
+
+def _google_single(text, sl, tl, client):
+    res = {"text": "", "ko_rom": "", "src_rom": "", "lang": sl}
     try:
+        _google_pace()
         r = requests.get(
             "https://translate.googleapis.com/translate_a/single",
-            params={"client": "gtx", "sl": sl, "tl": tl, "dt": ["t", "rm"], "q": text},
+            params={"client": client, "sl": sl, "tl": tl, "dt": ["t", "rm"], "q": text},
             headers={"User-Agent": "Mozilla/5.0"},
             timeout=5,
         )
         if r.status_code == 200:
             data = r.json()
-            if data and isinstance(data, list) and data[0]:
+            if data and isinstance(data, list) and isinstance(data[0], list):
                 segs = data[0]
                 translated = "".join(s[0] for s in segs if s and s[0]).strip()
                 ko_rom = ""
@@ -1848,29 +1942,358 @@ def _translate_any(text, sl="en", tl="ko"):
                         if len(s) >= 4 and s[3]:
                             src_rom = s[3]
                 detected = data[2] if len(data) > 2 and isinstance(data[2], str) else sl
-                return {"text": translated, "ko_rom": ko_rom, "src_rom": src_rom, "lang": detected}
+                res.update(text=translated, ko_rom=ko_rom, src_rom=src_rom, lang=detected)
     except Exception:
         pass
-    # Fallback endpoint when primary translate_a/single is rate-limited (429)
+    return res
+
+
+def _google_t_at(text, sl, tl):
+    """translate_a/t with client=at — simpler payload than translate_a/single."""
+    res = {"text": "", "ko_rom": "", "src_rom": "", "lang": sl}
     try:
-        r2 = requests.get(
+        _google_pace()
+        r = requests.get(
+            "https://translate.googleapis.com/translate_a/t",
+            params={"client": "at", "sl": sl, "tl": tl, "q": text},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=5,
+        )
+        if r.status_code == 200:
+            d = r.json()
+            out = ""
+            if isinstance(d, list) and d:
+                if all(isinstance(x, str) for x in d):
+                    out = "".join(d).strip()
+                elif isinstance(d[0], list) and d[0] and isinstance(d[0][0], str):
+                    out = d[0][0].strip()
+            if out:
+                res["text"] = out
+    except Exception:
+        pass
+    return res
+
+
+def _google_clients5(text, sl, tl):
+    res = {"text": "", "ko_rom": "", "src_rom": "", "lang": sl}
+    try:
+        _google_pace()
+        r = requests.get(
             "https://clients5.google.com/translate_a/t",
             params={"client": "dict-chrome-ex", "sl": sl, "tl": tl, "q": text},
             headers={"User-Agent": "Mozilla/5.0"},
             timeout=5,
         )
-        if r2.status_code == 200:
-            d2 = r2.json()
-            if isinstance(d2, list) and d2:
-                first = d2[0]
+        if r.status_code == 200:
+            d = r.json()
+            if isinstance(d, list) and d:
+                first = d[0]
                 if isinstance(first, str) and first.strip():
-                    return {"text": first.strip(), "ko_rom": "", "src_rom": "", "lang": sl if sl != "auto" else tl}
-                if isinstance(first, list) and first and isinstance(first[0], str):
+                    res.update(text=first.strip(), lang=sl if sl != "auto" else tl)
+                elif isinstance(first, list) and first and isinstance(first[0], str):
                     det = first[1] if len(first) > 1 and isinstance(first[1], str) else sl
-                    return {"text": first[0].strip(), "ko_rom": "", "src_rom": "", "lang": det}
+                    res.update(text=first[0].strip(), lang=det)
     except Exception:
         pass
-    return {"text": "", "ko_rom": "", "src_rom": "", "lang": sl}
+    return res
+
+
+# --- Bing / Microsoft Translator web widget (keyless, short-lived token) ---
+_BING_LANG = {"zh-cn": "zh-Hans", "zh-tw": "zh-Hant", "tl": "fil", "mn": "mn-Cyrl"}
+_BING_STATE = {"token": "", "key": "", "ig": "", "iid": "", "cookie": "", "ts": 0.0, "blocked_until": 0.0}
+_BING_LOCK = threading.Lock()
+_BING_PACE_LOCK = threading.Lock()
+_BING_LAST_CALL = [0.0]
+_BING_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+
+
+def _bing_lang(code):
+    c = _norm_lang(code)
+    if c in ("", "auto", "autodetect"):
+        return "auto-detect"
+    if c in _BING_LANG:
+        return _BING_LANG[c]
+    return c.split("-")[0]
+
+
+def _bing_refresh(force=False):
+    """Fetch the short-lived session token the Bing Translator web page issues."""
+    now = time.time()
+    with _BING_LOCK:
+        st = _BING_STATE
+        if not force and st["token"] and now - st["ts"] < 2400:
+            return dict(st)
+        try:
+            s = requests.Session()
+            s.headers.update({"User-Agent": _BING_UA, "Accept-Language": "en-US,en;q=0.9"})
+            page = s.get("https://www.bing.com/translator", timeout=6)
+            html = page.text or ""
+            m = re.search(r'params_AbusePreventionHelper\s*=\s*\[([0-9]+),\s*"([^"]+)"', html)
+            ig = re.search(r'IG:"([^"]+)"', html)
+            iid = re.search(r'data-iid="([^"]+)"', html)
+            if page.status_code != 200 or not m:
+                st["blocked_until"] = time.time() + 120
+                return None
+            cookie = "; ".join(f"{c.name}={c.value}" for c in s.cookies)
+            st.update(token=m.group(2), key=m.group(1),
+                      ig=ig.group(1) if ig else "",
+                      iid=iid.group(1) if iid else "translator.5028",
+                      cookie=cookie, ts=time.time())
+            return dict(st)
+        except Exception:
+            st["blocked_until"] = time.time() + 120
+            return None
+
+
+def _bing_pace():
+    with _BING_PACE_LOCK:
+        wait = 0.08 - (time.time() - _BING_LAST_CALL[0])
+        if wait > 0:
+            time.sleep(wait)
+        _BING_LAST_CALL[0] = time.time()
+
+
+def _bing_translate(text, sl, tl):
+    res = {"text": "", "ko_rom": "", "src_rom": "", "lang": sl}
+    if time.time() < _BING_STATE["blocked_until"]:
+        return res
+    source, target = _bing_lang(sl), _bing_lang(tl)
+    refreshed = False
+    while True:
+        st = _bing_refresh(force=refreshed)
+        if not st:
+            return res
+        try:
+            _bing_pace()
+            r = requests.post(
+                "https://www.bing.com/ttranslatev3",
+                params={"isVertical": "1", "IG": st["ig"], "IID": st["iid"]},
+                data={"fromLang": source, "to": target, "text": text,
+                      "token": st["token"], "key": st["key"]},
+                headers={"User-Agent": _BING_UA, "Cookie": st["cookie"],
+                         "Referer": "https://www.bing.com/translator"},
+                timeout=5,
+            )
+            if r.status_code == 200:
+                d = r.json()
+                if isinstance(d, list) and d and isinstance(d[0], dict):
+                    item = d[0]
+                    tr = (item.get("translations") or [{}])[0]
+                    out = (tr.get("text") or "").strip()
+                    if out:
+                        det = ((item.get("detectedLanguage") or {}).get("language")) or sl
+                        rom = ((tr.get("transliteration") or {}).get("text")) or ""
+                        src_rom = ""
+                        if len(d) > 1 and isinstance(d[1], dict):
+                            src_rom = d[1].get("inputTransliteration") or ""
+                        res.update(text=out, ko_rom=rom, src_rom=src_rom, lang=det)
+                return res
+            if r.status_code in (401, 403) and not refreshed:
+                refreshed = True
+                continue
+            if r.status_code in (401, 403, 429, 503):
+                _BING_STATE["blocked_until"] = time.time() + 120
+            return res
+        except Exception:
+            return res
+
+
+# --- MyMemory translation memory (free, keyless, final fallback) ---
+_MM_CACHE = {}
+_MM_CACHE_MAX = 4000
+_MM_LOCK = threading.Lock()
+_MM_LAST = [0.0]
+_MM_BLOCK_UNTIL = [0.0]
+_MM_MIN_INTERVAL = 0.25
+
+
+def _mm_lang(code):
+    c = _norm_lang(code)
+    if c in ("", "auto", "autodetect"):
+        return "Autodetect"
+    if c.startswith("zh"):
+        return "zh-TW" if ("tw" in c or "hant" in c) else "zh-CN"
+    return c.split("-")[0]
+
+
+def _mm_chunks(line, max_bytes=450):
+    """MyMemory caps q at 500 bytes, so split long lines into safe pieces."""
+    if len(line.encode("utf-8")) <= max_bytes:
+        return [line]
+    chunks = []
+    for sent in re.split(r"(?<=[.!?。！？])\s*", line):
+        if not sent:
+            continue
+        cur = sent
+        while len(cur.encode("utf-8")) > max_bytes:
+            cut = cur.encode("utf-8")[:max_bytes].decode("utf-8", "ignore")
+            sp = cut.rfind(" ")
+            if sp > max_bytes // 3:
+                cut = cut[:sp]
+            chunks.append(cut.strip())
+            cur = cur[len(cut):].lstrip()
+        if cur:
+            if chunks and len((chunks[-1] + " " + cur).encode("utf-8")) <= max_bytes:
+                chunks[-1] = chunks[-1] + " " + cur.strip()
+            else:
+                chunks.append(cur.strip())
+    return chunks or [line]
+
+
+def _mm_norm(s):
+    return re.sub(r"[\s.,!?。！？~…\"'“”‘’()\[\]{}:;·-]+", "", (s or "").strip()).lower()
+
+
+def _mm_pick(q, tl, matches, fallback):
+    """Choose the cleanest MyMemory match whose source segment equals *q*.
+
+    MyMemory is a translation memory: top hits can be noisy (e.g. "Holii" or a
+    random subtitle line), so prefer exact-segment matches, cap the crowd quality
+    score and lightly penalise punctuation/repeated letters/leading dashes.
+    """
+    qn = _mm_norm(q)
+    best_score = None
+    best = ""
+    for m in matches or []:
+        if not isinstance(m, dict):
+            continue
+        if _mm_norm(m.get("segment") or "") != qn:
+            continue
+        tr = html.unescape(str(m.get("translation") or "")).strip()
+        if not tr or not _looks_translated(q, tr, tl):
+            continue
+        try:
+            qv = int(m.get("quality") or 0)
+        except Exception:
+            qv = 0
+        score = min(qv, 80)
+        if tr[-1] in ".,!?。！？":
+            score -= 10
+        if tr.startswith("-") or " - " in tr:
+            score -= 15
+        if re.search(r"(.)\1", tr):
+            score -= 8
+        if best_score is None or score > best_score:
+            best_score, best = score, tr
+    if best:
+        if q and q[-1] not in ".,!?。！？" and best[-1] in ".,!?。！？":
+            best = best[:-1].rstrip()
+        return best
+    fb = html.unescape(str(fallback or "")).strip()
+    if not _looks_translated(q, fb, tl):
+        return ""
+    if q and q[-1] not in ".,!?。！？" and fb[-1] in ".,!?。！？":
+        fb = fb[:-1].rstrip()
+    return fb
+
+
+def _mymemory_request(q, sl, tl):
+    q = (q or "").strip()
+    if not q or len(q.encode("utf-8")) > 480:
+        return None
+    langpair = f"{_mm_lang(sl)}|{_mm_lang(tl)}"
+    key = (langpair, q)
+    with _MM_LOCK:
+        if key in _MM_CACHE:
+            return _MM_CACHE[key]
+        if time.time() < _MM_BLOCK_UNTIL[0]:
+            return None
+    try:
+        with _MM_LOCK:
+            wait = _MM_MIN_INTERVAL - (time.time() - _MM_LAST[0])
+            if wait > 0:
+                time.sleep(wait)
+            _MM_LAST[0] = time.time()
+        r = requests.get(
+            "https://api.mymemory.translated.net/get",
+            params={"q": q, "langpair": langpair},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=5,
+        )
+        if r.status_code == 429:
+            with _MM_LOCK:
+                _MM_BLOCK_UNTIL[0] = time.time() + 120
+            return None
+        if r.status_code != 200:
+            return None
+        d = r.json()
+        rd = d.get("responseData") or {}
+        details = str(d.get("responseDetails") or "").lower()
+        if d.get("quotaFinished") or "quota" in details or "limit" in details:
+            with _MM_LOCK:
+                _MM_BLOCK_UNTIL[0] = time.time() + 300
+            return None
+        if d.get("responseStatus") not in (200, "200", None):
+            return None
+        out = _mm_pick(q, tl, d.get("matches"), rd.get("translatedText"))
+        if not out:
+            return None
+        result = {"text": out, "lang": str(rd.get("detectedLanguage") or "")}
+        with _MM_LOCK:
+            if len(_MM_CACHE) >= _MM_CACHE_MAX:
+                for k in list(_MM_CACHE.keys())[: _MM_CACHE_MAX // 10]:
+                    _MM_CACHE.pop(k, None)
+            _MM_CACHE[key] = result
+        return result
+    except Exception:
+        return None
+
+
+def _mymemory_translate(text, sl, tl):
+    res = {"text": "", "ko_rom": "", "src_rom": "", "lang": sl}
+    out_lines = []
+    detected = ""
+    for line in (text or "").split("\n"):
+        if not line.strip():
+            out_lines.append("")
+            continue
+        pieces = []
+        for piece in _mm_chunks(line.strip(), 450):
+            got = _mymemory_request(piece, sl, tl)
+            if not got:
+                return res
+            pieces.append(got["text"])
+            detected = detected or got.get("lang") or ""
+        out_lines.append(" ".join(pieces).strip())
+    out = "\n".join(out_lines).strip()
+    if out:
+        res.update(text=out, lang=(detected or sl))
+    return res
+
+
+def _translate_any(text, sl="en", tl="ko"):
+    text = (text or "").strip()
+    empty = {"text": "", "ko_rom": "", "src_rom": "", "lang": sl}
+    if not text:
+        return empty
+    if sl not in ("auto", "autodetect") and _same_lang(sl, tl):
+        return {"text": text, "ko_rom": "", "src_rom": "", "lang": sl}
+
+    # 1) Google web endpoints — try the browser-widget client (at) first because
+    #    gtx/dict-chrome-ex are the ones Google 429s on shared cloud IPs.
+    for client in ("at", "gtx"):
+        cand = _google_single(text, sl, tl, client)
+        if _looks_translated(text, cand["text"], tl):
+            return cand
+    cand = _google_t_at(text, sl, tl)
+    if _looks_translated(text, cand["text"], tl):
+        return cand
+    cand = _google_clients5(text, sl, tl)
+    if _looks_translated(text, cand["text"], tl):
+        return cand
+
+    # 2) Bing Translator web widget (no key, short-lived session token).
+    cand = _bing_translate(text, sl, tl)
+    if _looks_translated(text, cand["text"], tl):
+        return cand
+
+    # 3) MyMemory — free, keyless, last resort.
+    cand = _mymemory_translate(text, sl, tl)
+    if _looks_translated(text, cand["text"], tl):
+        return cand
+
+    return empty
 
 
 def _translate_en_ko(text):
@@ -2272,6 +2695,14 @@ def kpop_search():
 # --- Batch Translator for K-Culture (30 languages, cached) ---
 
 _TR_CACHE = {}
+_TR_CACHE_MAX = 6000
+
+
+def _tr_cache_set(key, value):
+    if len(_TR_CACHE) >= _TR_CACHE_MAX:
+        for k in list(_TR_CACHE.keys())[: _TR_CACHE_MAX // 10]:
+            _TR_CACHE.pop(k, None)
+    _TR_CACHE[key] = value
 
 
 def _gtranslate(text, tl, sl="ko"):
@@ -2281,10 +2712,14 @@ def _gtranslate(text, tl, sl="ko"):
     key = (sl, tl, text)
     if key in _TR_CACHE:
         return _TR_CACHE[key]
-    out = _translate_any(text, sl=sl, tl=tl)["text"]
-    if out:
-        _TR_CACHE[key] = out
-    return out or text
+    res = _translate_any(text, sl=sl, tl=tl)
+    out = (res.get("text") or "").strip()
+    if out and _looks_translated(text, out, tl):
+        _tr_cache_set(key, out)
+        return out
+    # Translation failed: return "" so callers do not mistake the source for a
+    # translation, and never store the failure in _TR_CACHE.
+    return ""
 
 
 @app.post("/api/translate_batch")
@@ -2304,33 +2739,57 @@ def translate_batch():
     if tl not in SUPPORTED_LANGS:
         tl = "en"
     try:
-        # Join in chunks of 15 with newline to minimize HTTP requests
         results = [""] * len(texts)
-        missing_idx = [i for i, t in enumerate(texts) if (sl, tl, t.strip()) not in _TR_CACHE and t.strip()]
+        pending = []
         for i, t in enumerate(texts):
-            if not t.strip():
+            s = t.strip()
+            if not s:
                 results[i] = ""
-            elif (sl, tl, t.strip()) in _TR_CACHE:
-                results[i] = _TR_CACHE[(sl, tl, t.strip())]
+            elif (sl, tl, s) in _TR_CACHE:
+                results[i] = _TR_CACHE[(sl, tl, s)]
+            else:
+                pending.append(i)
 
-        if missing_idx:
+        failed = []
+
+        def _store(idx, tr):
+            src = texts[idx].strip()
+            tr = (tr or "").strip()
+            if tr and _looks_translated(src, tr, tl):
+                _tr_cache_set((sl, tl, src), tr)
+                results[idx] = tr
+            else:
+                # Echo the source for display only — never cache a failed result.
+                results[idx] = texts[idx]
+                failed.append(idx)
+
+        if pending:
+            # Join in chunks of 15 with newline to minimize HTTP requests.
             def _do_chunk(chunk):
                 joined = "\n".join(texts[i].replace("\n", " ") for i in chunk)
-                out = _gtranslate(joined, tl, sl)
-                parts = out.split("\n")
+                out = (_translate_any(joined, sl=sl, tl=tl).get("text") or "").strip()
+                parts = out.split("\n") if out else []
                 if len(parts) == len(chunk):
                     for idx, tr in zip(chunk, parts):
-                        tr = tr.strip()
-                        _TR_CACHE[(sl, tl, texts[idx].strip())] = tr
-                        results[idx] = tr
+                        _store(idx, tr)
                 else:
+                    # Provider rearranged line breaks — translate item by item.
                     for idx in chunk:
-                        results[idx] = _gtranslate(texts[idx], tl, sl)
+                        _store(idx, _translate_any(texts[idx].strip(), sl=sl, tl=tl).get("text"))
 
-            chunks = [missing_idx[i:i+15] for i in range(0, len(missing_idx), 15)]
+            chunks = [pending[i:i + 15] for i in range(0, len(pending), 15)]
             with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
                 list(ex.map(_do_chunk, chunks))
-        return jsonify(ok=True, lang=tl, translations=results)
+
+        if pending and len(failed) == len(pending):
+            return jsonify(
+                ok=False, lang=tl, translations=texts, translated=0, failed=len(failed),
+                error="번역 서비스가 일시적으로 응답하지 않아 원문을 반환했습니다.",
+            ), 503
+        return jsonify(
+            ok=True, lang=tl, translations=results,
+            translated=len(pending) - len(failed), failed=len(failed), total=len(texts),
+        )
     except Exception as e:
         return jsonify(ok=False, error=f"번역 실패: {e}"), 502
 
