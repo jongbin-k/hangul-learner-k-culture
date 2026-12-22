@@ -20,7 +20,7 @@ except Exception:  # optional dependency — SQLite fallback still works without
     RealDictCursor = None
 import urllib3.util.connection as urllib3_cn
 from datetime import datetime, timedelta, timezone
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
 from flask import Flask, Response, abort, jsonify, request, send_from_directory
 
 urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
@@ -2947,10 +2947,29 @@ KSTAR_ALLOWED_HOSTS = {
     "youtu.be",
     "tiktok.com",
     "www.tiktok.com",
+    "m.tiktok.com",
+    "lite.tiktok.com",
+    "t.tiktok.com",
     "vt.tiktok.com",
+    "vm.tiktok.com",
 }
 KSTAR_YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
+KSTAR_TIKTOK_HOSTS = KSTAR_ALLOWED_HOSTS - KSTAR_YOUTUBE_HOSTS
+# TikTok short share-link hosts — resolved only to other TikTok hosts, HTTPS only.
+KSTAR_TIKTOK_SHORT_HOSTS = {"lite.tiktok.com", "t.tiktok.com", "vt.tiktok.com", "vm.tiktok.com"}
+KSTAR_TIKTOK_MAX_HOPS = 5
 KSTAR_YOUTUBE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+KSTAR_TIKTOK_ID_RE = re.compile(r"^\d{6,25}$")
+KSTAR_TIKTOK_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
+KSTAR_TIKTOK_USER_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+KSTAR_TIKTOK_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
 
 # Seed videos: verified real YouTube links (same 6 as the K-Shorts Plaza seeds).
 KSTAR_SEEDS = [
@@ -3322,11 +3341,156 @@ def _kstar_normalize_video_url(raw):
             return None, None
         return "https://www.youtube.com/watch?v=" + video_id, "youtube"
 
-    # TikTok
-    path = (parsed.path or "").strip("/")
-    if not path:
+    # TikTok — accept official full links (/@user/video/<id>, /video/<id>, /v/<id>)
+    # and short share links (/t/<code> on any TikTok host, /<code> on vm/vt hosts).
+    tparts = [seg for seg in (parsed.path or "").split("/") if seg]
+    if not tparts:
         return None, None
-    return "https://" + host + "/" + path, "tiktok"
+    if len(tparts) == 2 and tparts[0] == "t" and KSTAR_TIKTOK_CODE_RE.match(tparts[1]):
+        return "https://" + host + "/t/" + tparts[1], "tiktok"
+    if host in KSTAR_TIKTOK_SHORT_HOSTS and len(tparts) == 1 and KSTAR_TIKTOK_CODE_RE.match(tparts[0]):
+        return "https://" + host + "/" + tparts[0], "tiktok"
+    if (
+        len(tparts) == 3
+        and tparts[0].startswith("@")
+        and tparts[1] == "video"
+        and KSTAR_TIKTOK_USER_RE.match(tparts[0][1:])
+        and KSTAR_TIKTOK_ID_RE.match(tparts[2])
+    ):
+        return "https://www.tiktok.com/@" + tparts[0][1:] + "/video/" + tparts[2], "tiktok"
+    if len(tparts) == 2 and tparts[0] in ("video", "v"):
+        vid_seg = tparts[1][:-5] if tparts[1].endswith(".html") else tparts[1]
+        if KSTAR_TIKTOK_ID_RE.match(vid_seg):
+            return "https://www.tiktok.com/video/" + vid_seg, "tiktok"
+    if (
+        len(tparts) == 3
+        and tparts[0] == "embed"
+        and tparts[1] == "v2"
+        and KSTAR_TIKTOK_ID_RE.match(tparts[2])
+    ):
+        return "https://www.tiktok.com/embed/v2/" + tparts[2], "tiktok"
+    return None, None
+
+
+def _kstar_tiktok_video_id(url):
+    """Extract a numeric TikTok video id from an allowed https TikTok URL."""
+    try:
+        parsed = urlparse(url or "")
+    except Exception:
+        return ""
+    if parsed.scheme != "https" or "@" in parsed.netloc or ":" in parsed.netloc:
+        return ""
+    host = (parsed.hostname or "").lower()
+    if host not in KSTAR_TIKTOK_HOSTS:
+        return ""
+    parts = [seg for seg in (parsed.path or "").split("/") if seg]
+    for i in range(len(parts) - 1):
+        if parts[i] in ("video", "v") and KSTAR_TIKTOK_ID_RE.match(parts[i + 1]):
+            return parts[i + 1]
+    if (
+        len(parts) >= 3
+        and parts[0] == "embed"
+        and parts[1] == "v2"
+        and KSTAR_TIKTOK_ID_RE.match(parts[2])
+    ):
+        return parts[2]
+    return ""
+
+
+def _kstar_tiktok_full_url(url):
+    """Canonical https://www.tiktok.com/@user/video/<id> when a video id is present."""
+    vid = _kstar_tiktok_video_id(url)
+    if not vid:
+        return url
+    try:
+        parsed = urlparse(url or "")
+    except Exception:
+        return url
+    parts = [seg for seg in (parsed.path or "").split("/") if seg]
+    if (
+        len(parts) >= 3
+        and parts[0].startswith("@")
+        and KSTAR_TIKTOK_USER_RE.match(parts[0][1:])
+    ):
+        return "https://www.tiktok.com/@" + parts[0][1:] + "/video/" + vid
+    return "https://www.tiktok.com/video/" + vid
+
+
+def _kstar_tiktok_resolve(url):
+    """Follow TikTok short-link redirects to the full video URL (SSRF-safe).
+
+    Every hop must be HTTPS and its host must be in KSTAR_TIKTOK_HOSTS (no
+    userinfo, no custom port). At most KSTAR_TIKTOK_MAX_HOPS redirects are
+    followed and requests uses allow_redirects=False so an unexpected redirect
+    to an arbitrary host is stopped before any request reaches it.
+    Returns the canonical full URL or None.
+    """
+    current = url
+    for _ in range(KSTAR_TIKTOK_MAX_HOPS + 1):
+        if not current or len(current) > 800:
+            return None
+        if _kstar_tiktok_video_id(current):
+            return _kstar_tiktok_full_url(current)
+        try:
+            parsed = urlparse(current)
+        except Exception:
+            return None
+        host = (parsed.hostname or "").lower()
+        if (
+            parsed.scheme != "https"
+            or "@" in parsed.netloc
+            or ":" in parsed.netloc
+            or host not in KSTAR_TIKTOK_HOSTS
+        ):
+            return None
+        try:
+            resp = requests.get(
+                current,
+                headers=KSTAR_TIKTOK_HEADERS,
+                timeout=KSTAR_OEMBED_TIMEOUT,
+                allow_redirects=False,
+            )
+        except Exception:
+            return None
+        if resp.status_code not in (301, 302, 303, 307, 308):
+            return None
+        location = (resp.headers.get("Location") or "").strip()
+        if not location:
+            return None
+        nxt = urljoin(current, location)
+        try:
+            np = urlparse(nxt)
+        except Exception:
+            return None
+        nhost = (np.hostname or "").lower()
+        if (
+            np.scheme != "https"
+            or "@" in np.netloc
+            or ":" in np.netloc
+            or nhost not in KSTAR_TIKTOK_HOSTS
+        ):
+            return None
+        current = nxt
+    return None
+
+
+def _kstar_prepare_tiktok_url(url):
+    """Resolve a validated TikTok short link to its full video URL when possible.
+
+    Returns (url, video_id). If resolution is blocked or fails (e.g. the Render
+    egress IP cannot reach TikTok), the validated short URL is kept unchanged so
+    registration still succeeds and the original link still opens.
+    """
+    vid = _kstar_tiktok_video_id(url)
+    if vid:
+        return _kstar_tiktok_full_url(url), vid
+    try:
+        resolved = _kstar_tiktok_resolve(url)
+    except Exception:
+        resolved = None
+    if resolved:
+        return resolved, _kstar_tiktok_video_id(resolved)
+    return url, ""
 
 
 def _kstar_breakdown_maps(conn):
@@ -3495,6 +3659,10 @@ def kstar_submit():
             ),
             400,
         )
+    if platform == "tiktok":
+        # Short links (lite/vt/vm/t.tiktok.com, /t/...) → full video URL when
+        # reachable; never blocks the upload if TikTok is unreachable.
+        url, _kstar_tt_id = _kstar_prepare_tiktok_url(url)
 
     category = str(body.get("category") or "").strip().lower()
     if category not in KSTAR_CATEGORY_IDS:
@@ -4705,6 +4873,72 @@ def _kstar_fetch_oembed(canonical_url, platform):
     }
 
 
+def _kstar_tiktok_page_meta(url):
+    """Best-effort title/author/thumbnail from a public TikTok video page.
+
+    Used only when the official oEmbed response omits title/author (TikTok
+    sometimes returns embed-only JSON). The URL is re-validated: HTTPS + TikTok
+    host + numeric video id only, and redirects are not followed.
+    """
+    if not _kstar_tiktok_video_id(url):
+        return None
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return None
+    if parsed.scheme != "https" or (parsed.hostname or "").lower() not in KSTAR_TIKTOK_HOSTS:
+        return None
+    try:
+        r = requests.get(
+            url,
+            headers=KSTAR_TIKTOK_HEADERS,
+            timeout=KSTAR_OEMBED_TIMEOUT,
+            allow_redirects=False,
+        )
+        if r.status_code != 200:
+            return None
+        html = r.text[:600000]
+    except Exception:
+        return None
+
+    def _json_str(pattern):
+        m = re.search(pattern, html)
+        if not m:
+            return ""
+        try:
+            return json.loads('"' + m.group(1) + '"')
+        except Exception:
+            return ""
+
+    title = _kstar_clean_text(_json_str(r'"desc":"((?:[^"\\]|\\.)*)"'), 200)
+    nickname = _kstar_clean_text(_json_str(r'"nickname":"((?:[^"\\]|\\.)*)"'), 80)
+    unique_id = _kstar_clean_text(_json_str(r'"uniqueId":"((?:[^"\\]|\\.)*)"'), 80)
+    author = nickname or (("@" + unique_id) if unique_id else "")
+    thumb = _json_str(r'"originCover":"((?:[^"\\]|\\.)*)"') or _json_str(
+        r'"cover":"((?:[^"\\]|\\.)*)"'
+    )
+    if thumb:
+        try:
+            tp = urlparse(thumb)
+            thost = (tp.hostname or "").lower()
+            cdn_ok = any(
+                thost == d or thost.endswith("." + d)
+                for d in ("tiktokcdn-us.com", "tiktokcdn.com", "tiktokcdn-eu.com", "ttwstatic.com")
+            )
+            if tp.scheme != "https" or not cdn_ok or len(thumb) > 500:
+                thumb = ""
+        except Exception:
+            thumb = ""
+    if not title and not author:
+        return None
+    return {
+        "title": title,
+        "author_name": author,
+        "thumbnail_url": thumb,
+        "provider": "TikTok",
+    }
+
+
 @app.get("/api/kstar/meta")
 def kstar_meta():
     """Official oEmbed preview for a YouTube / TikTok link (auto-fill helper)."""
@@ -4719,11 +4953,27 @@ def kstar_meta():
             ),
             400,
         )
+    video_id = ""
+    if platform == "tiktok":
+        canonical, video_id = _kstar_prepare_tiktok_url(canonical)
     info = _kstar_fetch_oembed(canonical, platform)
+    if platform == "tiktok" and (not info or not info.get("title")):
+        page_info = _kstar_tiktok_page_meta(canonical)
+        if page_info:
+            if not info:
+                info = page_info
+            else:
+                for key in ("title", "author_name", "thumbnail_url"):
+                    if not info.get(key) and page_info.get(key):
+                        info[key] = page_info[key]
     if not info:
         # Graceful fallback — the upload form still works without a preview.
         return jsonify(ok=False, code="oembed_unavailable", platform=platform, url=canonical)
-    return jsonify(ok=True, platform=platform, url=canonical, **info)
+    payload = {"ok": True, "platform": platform, "url": canonical}
+    payload.update(info)
+    if video_id:
+        payload["video_id"] = video_id
+    return jsonify(payload)
 
 
 # --- Static front end for independent hosting (Render.com free tier etc.) ---
